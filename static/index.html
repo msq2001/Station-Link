@@ -1,0 +1,3074 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>台站互联 · Station Link</title>
+<style>
+  :root{
+    --bg:#0a1018; --card:#121b27; --line:#223043; --tx:#e8eef8; --sub:#8fa3bd;
+    --acc:#3b82f6; --acc-soft:#12294a; --ok:#22c55e; --bad:#ef4444;
+    --shadow:0 10px 30px rgba(0,0,0,.38);
+    --r:12px;
+  }
+  *{box-sizing:border-box;margin:0}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--tx);font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;overflow:hidden;font-size:14px}
+  button{font-family:inherit}
+  ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#d4d7de;border-radius:4px}
+  ::-webkit-scrollbar-thumb:hover{background:#bcc0c9}
+
+  /* ---------- 登录 ---------- */
+  #login{position:fixed;inset:0;display:flex;z-index:50;padding:16px;overflow-y:auto;
+    background:linear-gradient(180deg,#eaf1ff 0%,var(--bg) 45%)}
+  .login-card{width:420px;max-width:92vw;margin:auto;background:var(--card);border-radius:16px;padding:40px 36px;
+    box-shadow:0 12px 48px rgba(31,35,41,.12);animation:rise .45s ease}
+  @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+  .logo{width:56px;height:56px;border-radius:14px;background:var(--acc);display:flex;align-items:center;
+    justify-content:center;font-size:26px;margin-bottom:18px;color:#fff}
+  .login-card h1{font-size:22px;font-weight:600}
+  .login-card .sub{color:var(--sub);font-size:13px;margin:6px 0 24px}
+  .stgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px}
+  .stpill{padding:13px 10px;border-radius:10px;border:1.5px solid var(--line);background:#fafbfc;
+    text-align:center;cursor:pointer;font-size:14px;transition:.15s;color:var(--tx)}
+  .stpill:hover{border-color:var(--acc)}
+  .stpill.on{background:var(--acc-soft);border-color:var(--acc);color:var(--acc);font-weight:600}
+  .fld{width:100%;background:#fafbfc;border:1.5px solid var(--line);border-radius:8px;
+    padding:11px 14px;color:var(--tx);font-size:14px;outline:none;margin-bottom:18px}
+  .fld:focus{border-color:var(--acc);background:#fff}
+  .srvrow{display:flex;gap:8px;margin-bottom:14px}
+  .srvrow .fld{margin:0;flex:1}
+  .srvrow .btn{padding:0 14px;flex:none;white-space:nowrap}
+  .btn{border:none;border-radius:8px;padding:11px 18px;font-size:14px;cursor:pointer;color:#fff;
+    background:var(--acc);transition:.15s;font-weight:500}
+  .btn:hover{background:#2860e0}
+  .btn.ghost{background:transparent;border:1.5px solid var(--line);color:var(--sub)}
+  .btn.ghost:hover{color:var(--tx);border-color:#c9cdd4;background:#fff}
+  .btn.full{width:100%}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+
+  /* ---------- 布局 ---------- */
+  #app{display:none;height:100%}
+  #app.show{display:flex}
+  aside{width:200px;min-width:200px;display:flex;flex-direction:column;gap:4px;padding:16px 10px;
+    border-right:1px solid var(--line);background:var(--card)}
+  .brand{display:flex;align-items:center;gap:10px;padding:4px 10px 20px}
+  .brand .logo{width:36px;height:36px;border-radius:10px;font-size:17px;margin:0}
+  .brand b{font-size:15px}
+  .brand small{display:block;color:var(--sub);font-size:11px;font-weight:400}
+  .navbtn{display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:8px;border:none;
+    background:transparent;color:#4e5561;font-size:14px;cursor:pointer;text-align:left;transition:.12s}
+  .navbtn:hover{background:#f2f3f5}
+  .navbtn.on{background:var(--acc-soft);color:var(--acc);font-weight:500}
+  .navbtn .ic{width:20px;text-align:center}
+  .aside-foot{margin-top:auto;padding:12px 10px;border-top:1px solid var(--line);font-size:12px;color:var(--sub)}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
+  .dot.on{background:var(--ok)}
+  .dot.off{background:var(--bad)}
+  main{flex:1;display:flex;flex-direction:column;min-width:0}
+  .panel{display:none;flex:1;flex-direction:column;min-height:0}
+  .panel.on{display:flex}
+  #p-twin{padding:0}
+  #twinFrame{flex:1;width:100%;min-height:0;border:0;display:block;background:#04080f}
+  /* ---------- 仪表巡检（自建页面，数据来自 11.69） ---------- */
+  #p-inspect{padding:0}
+  .inspect-wrap{position:relative;flex:1;min-height:0;display:flex}
+  #inspectFrame{flex:1;width:100%;height:100%;border:0;display:block;background:#0f1114}
+  #xzBar{display:flex;align-items:center;gap:12px;padding:9px 16px;border-bottom:1px solid var(--line);
+    background:var(--card);flex-wrap:wrap;font-size:13px}
+  #xzBar label{display:inline-flex;align-items:center;gap:5px;color:#4e5561;cursor:pointer}
+  #xzBar input[type=checkbox]{accent-color:var(--acc)}
+  #xzBar .muted{margin-left:auto}
+  #xzFrame{flex:1;width:100%;min-height:0;border:0;display:block;background:#f8f9ff}
+  #twinEmpty{display:none;flex:1;align-items:center;justify-content:center;background:#04080f;text-align:center}
+  #twinEmpty.show{display:flex}
+  #twinEmpty b{display:block;font-size:18px;font-weight:500;color:#d8ecff;margin-bottom:8px}
+  #twinEmpty span{font-size:12px;color:#6c8aa6}
+  .panel-hd{display:flex;align-items:center;gap:8px;padding:14px 22px;border-bottom:1px solid var(--line);
+    background:var(--card);flex-wrap:wrap}
+  .panel-hd h2{font-size:16px;font-weight:600;margin-right:auto}
+
+  /* ---------- 聊天 ---------- */
+  #p-chat #msgs{background:var(--bg)}
+  .rtab{position:relative;padding:6px 14px;border-radius:99px;border:1px solid var(--line);background:var(--card);
+    color:#4e5561;font-size:13px;cursor:pointer;transition:.12s}
+  .rtab:hover{border-color:var(--acc);color:var(--acc)}
+  .rtab.on{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:500}
+  .rtab .badge{display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;
+    padding:0 5px;margin-left:6px;border-radius:99px;background:#e5484d;color:#fff;font-size:11px;
+    font-weight:600;line-height:1;vertical-align:middle}
+  .rtab.on .badge{background:rgba(255,255,255,.32)}
+  /* 管理面板 */
+  .adm{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;align-items:center;
+    justify-content:center;z-index:70;padding:16px}
+  .adm.show{display:flex}
+  .adm-box{width:min(720px,96vw);max-height:88vh;overflow:auto;background:var(--card);
+    border-radius:14px;padding:20px;box-shadow:0 16px 48px rgba(15,23,42,.28)}
+  .adm-hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+  .adm-sec{margin-bottom:16px}
+  .adm-sec h3{font-size:14px;margin:0 0 8px}
+  .adm-list{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+  .adm-row{display:flex;align-items:center;gap:8px;border:1px solid var(--line);
+    border-radius:8px;padding:8px 10px;font-size:13px}
+  .adm-row .grow{flex:1}
+  .adm-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .adm-form .fld{flex:1;min-width:110px;margin:0}
+  .perms{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--sub);width:100%}
+  .perms label{display:flex;gap:4px;align-items:center}
+  /* 屏幕中央的未读提示气泡 */
+  .unread-tip{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;
+    background:linear-gradient(135deg,#ff7a45,#e5484d);color:#fff;font-size:15px;font-weight:600;
+    padding:12px 22px;border-radius:99px;box-shadow:0 10px 32px rgba(229,72,77,.45);
+    cursor:pointer;display:none;white-space:nowrap;user-select:none}
+  .unread-tip.show{display:block;animation:tipPulse 1.1s ease-in-out infinite}
+  @keyframes tipPulse{
+    0%,100%{transform:translate(-50%,-50%) scale(1);opacity:1}
+    50%{transform:translate(-50%,-50%) scale(1.06);opacity:.72}
+  }
+  #msgs{flex:1;overflow-y:auto;padding:20px 22px;display:flex;flex-direction:column;gap:14px}
+  .m{display:flex;gap:10px;max-width:70%;animation:rise .2s ease}
+  .m .av{width:36px;height:36px;border-radius:8px;flex:none;display:flex;align-items:center;justify-content:center;
+    font-size:12px;font-weight:600;color:#fff}
+  .m .bub{background:var(--card);border-radius:2px 10px 10px 10px;padding:10px 13px;font-size:14px;
+    line-height:1.6;word-break:break-word;box-shadow:var(--shadow)}
+  .m .meta{font-size:11px;color:var(--sub);margin:0 0 4px}
+  .m .meta .rd{color:var(--acc);font-weight:600}
+  .m .meta .rd.off{color:var(--sub);font-weight:500}
+  .m .body{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
+  .m.me .body{align-items:flex-end}
+  .m.me{align-self:flex-end;flex-direction:row-reverse}
+  .m.me .bub{background:var(--acc);color:#fff;border-radius:10px 2px 10px 10px}
+  .m.me .meta{text-align:right}
+  .m.sys{align-self:center;max-width:100%}
+  .m.sys .bub{background:transparent;box-shadow:none;color:var(--sub);font-size:12px;padding:2px 8px}
+  .sendbar{display:flex;gap:10px;padding:14px 22px;border-top:1px solid var(--line);background:var(--card)}
+  .sendbar input{flex:1;margin:0}
+  .sendbar .btn{padding:11px 26px}
+
+  /* ---------- 实时对讲 ---------- */
+  .panel-body{flex:1;overflow-y:auto;padding:22px}
+  .peers{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+  .peer{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:24px;
+    text-align:center;transition:.18s;box-shadow:var(--shadow)}
+  .peer:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(31,35,41,.1);border-color:#c9dcff}
+  .peer .av{width:56px;height:56px;border-radius:16px;margin:0 auto 12px;display:flex;align-items:center;
+    justify-content:center;font-size:20px;font-weight:600;color:#fff}
+  .peer .nm{font-size:15px;font-weight:600;margin-bottom:4px}
+  .peer .stt{font-size:12px;color:var(--sub);margin-bottom:16px}
+  .call-overlay{position:fixed;inset:0;background:rgba(242,243,245,.9);backdrop-filter:blur(10px);z-index:60;
+    display:none;align-items:center;justify-content:center}
+  .call-overlay.show{display:flex}
+  .call-card{text-align:center;animation:rise .3s ease}
+  .call-nm{font-size:24px;font-weight:600;margin-bottom:8px}
+  .call-st{color:var(--sub);margin-bottom:28px;font-size:14px}
+  .call-people{display:flex;gap:18px;justify-content:center;flex-wrap:wrap;max-width:min(620px,92vw);
+    margin:0 auto 30px}
+  .call-person{width:88px;font-size:12px;color:var(--sub);word-break:break-all}
+  .call-person .av{width:60px;height:60px;border-radius:18px;margin:0 auto 8px;display:flex;align-items:center;
+    justify-content:center;font-size:18px;font-weight:600;color:#fff}
+  .call-acts{display:flex;gap:24px;justify-content:center}
+  .cbtn{width:62px;height:62px;border-radius:50%;border:none;cursor:pointer;color:#fff;font-size:22px;
+    display:flex;align-items:center;justify-content:center;transition:.15s;box-shadow:0 6px 18px rgba(31,35,41,.15)}
+  .cbtn:hover{transform:scale(1.07)}
+  .cbtn.hangup{background:var(--bad)}
+  .cbtn.mute{background:var(--card);border:1px solid var(--line);font-size:16px;color:var(--tx)}
+
+  /* ---------- 数据 ---------- */
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px;
+    box-shadow:var(--shadow);transition:.15s}
+  .card:hover{border-color:#c9dcff}
+  .card h3{font-size:12px;color:var(--sub);font-weight:500;margin-bottom:12px}
+  .big{font-size:28px;font-weight:700;color:var(--acc)}
+  .kv{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;font-size:13px;color:var(--sub)}
+  .kv b{color:var(--tx);font-weight:600}
+  .tts{margin-top:16px}
+  .tts-row{display:flex;gap:10px;flex-wrap:wrap}
+  .tts-row input{flex:1;min-width:200px;margin:0}
+  .tts-row select{background:#fafbfc;border:1.5px solid var(--line);border-radius:8px;
+    padding:0 12px;color:var(--tx);font-size:14px}
+  .tts-log{margin-top:14px;display:flex;flex-direction:column;gap:6px;font-size:13px}
+  .tts-log .row{display:flex;gap:8px;align-items:baseline;border-top:1px solid var(--line);padding-top:6px}
+  .tts-log .t{color:var(--sub);white-space:nowrap;font-size:12px}
+  .tts-log .s{color:var(--sub);white-space:nowrap;font-size:12px}
+  .tts-log .x{flex:1;word-break:break-all}
+  .muted{color:var(--sub);font-size:12px}
+  .alertline{font-size:13px;padding:7px 0;border-bottom:1px solid var(--line)}
+  .alertline:last-child{border:none}
+  .log-filter{display:flex;gap:8px;flex-wrap:wrap}
+  .log-filter .fld{margin:0;flex:1;min-width:130px}
+  .log-result{margin-top:14px;display:flex;flex-direction:column;gap:8px}
+  .log-item{border-top:1px solid var(--line);padding-top:8px;font-size:13px}
+  .log-item .meta2{font-size:12px;color:var(--sub);margin-bottom:3px}
+  .log-item .txt{word-break:break-word}
+  /* ---------- 告警中心 ---------- */
+  .navbtn .abadge{margin-left:auto;min-width:17px;height:17px;padding:0 5px;border-radius:99px;
+    background:#e5484d;color:#fff;font-size:11px;font-weight:600;display:flex;
+    align-items:center;justify-content:center}
+  .aolist{display:flex;flex-direction:column;gap:10px}
+  .ao-row{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--bad);
+    border-radius:var(--r);padding:12px 14px;font-size:13px;box-shadow:var(--shadow)}
+  .ao-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .ao-st{font-weight:600}
+  .ao-tag{background:#fdecec;color:#d33;padding:2px 8px;border-radius:99px;font-size:12px}
+  .ao-desc{margin-top:6px;word-break:break-word}
+  .ao-time{color:var(--sub);font-size:12px;margin-top:4px}
+  .ao-sug{margin-top:8px;background:#f6f8fa;border-radius:8px;padding:10px 12px;
+    font-size:12px;color:#4e5561;white-space:pre-wrap;word-break:break-word}
+  .ao-sug .ai{color:var(--acc);font-weight:600}
+  .ao-sug-btn{margin-top:8px;padding:5px 12px;font-size:12px}
+  .toast{position:fixed;top:24px;left:50%;transform:translateX(-50%);background:#1f2329;color:#fff;
+    padding:10px 22px;border-radius:8px;font-size:13px;z-index:99;opacity:0;transition:.3s;pointer-events:none;
+    box-shadow:0 8px 24px rgba(31,35,41,.25)}
+  .toast.show{opacity:1}
+  /* ---------- 新告警弹窗 ---------- */
+  .alert-popups{position:fixed;right:22px;top:78px;z-index:9997;display:flex;flex-direction:column;
+    gap:10px;width:min(380px,calc(100vw - 32px));pointer-events:none}
+  .ap-card{pointer-events:auto;background:linear-gradient(160deg,#201620,#121b27);
+    border:1px solid rgba(239,68,68,.42);border-left:3px solid var(--bad);border-radius:12px;
+    padding:12px 14px;box-shadow:0 16px 44px rgba(0,0,0,.55);animation:apIn .24s ease}
+  @keyframes apIn{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:none}}
+  .ap-card.out{opacity:0;transform:translateX(26px);transition:.18s}
+  .ap-hd{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--sub)}
+  .ap-hd b{color:#fca5a5;font-size:13px;letter-spacing:.5px}
+  .ap-hd .st{color:#cfe0f5;margin-left:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ap-hd .x{margin-left:auto;border:0;background:transparent;color:var(--sub);font-size:20px;
+    line-height:1;cursor:pointer;padding:0 2px}
+  .ap-hd .x:hover{color:var(--tx)}
+  .ap-type{margin-top:6px;font-size:12px;color:#fca5a5}
+  .ap-desc{margin-top:4px;font-size:13px;line-height:1.55;color:var(--tx);word-break:break-word;
+    display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+  .ap-ft{display:flex;align-items:center;gap:8px;margin-top:10px}
+  .ap-ft .btn{padding:6px 13px;font-size:12px}
+  .ap-time{margin-left:auto;font-size:11px;color:var(--sub);font-family:ui-monospace,Menlo,monospace}
+  @media(max-width:720px){
+    .alert-popups{left:12px;right:12px;top:auto;bottom:78px;width:auto}
+  }
+  /* ---------- 平板横屏 (1024-1194px) ---------- */
+  @media(min-width:721px) and (max-width:1194px){
+    aside{width:160px;min-width:160px;padding:12px 8px}
+    .brand b{font-size:14px}
+    .brand small{font-size:10px}
+    .navbtn{padding:10px 12px;font-size:13px}
+    .panel-hd{padding:12px 16px}
+    .panel-body{padding:16px}
+    #msgs{padding:16px}
+    .sendbar{padding:12px 16px}
+    .peers{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+    .peer{padding:20px}
+    .cards{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+    .card{padding:16px}
+    .login-card{padding:32px 28px}
+    .stpill{padding:12px 10px}
+  }
+
+  /* ---------- 平板竖屏 & 小平板 (721-1023px) ---------- */
+  @media(min-width:721px) and (max-width:1023px){
+    aside{width:68px;min-width:68px;padding:12px 6px;align-items:center}
+    .brand{justify-content:center;padding:4px 0 18px;gap:0}
+    .brand b,.brand small{display:none}
+    .navbtn{padding:12px;justify-content:center;gap:0}
+    .navbtn span.t{display:none}
+    .navbtn .ic{width:auto;font-size:20px}
+    .aside-foot{padding:10px 4px;text-align:center;font-size:11px}
+    .aside-foot #connTxt{display:block;margin-top:4px}
+    .m{max-width:80%}
+    .peers{grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+    .peer{padding:18px}
+    .peer .av{width:48px;height:48px;font-size:17px;border-radius:14px}
+    .cards{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+    .tts-row input{min-width:160px}
+    .call-av{width:88px;height:88px;font-size:32px;border-radius:26px}
+    .call-nm{font-size:20px}
+    .cbtn{width:56px;height:56px;font-size:20px}
+  }
+
+  /* ---------- 手机 & 小平板竖屏 (≤720px) ---------- */
+  @media(max-width:720px){
+    aside{width:60px;min-width:60px;padding:10px 4px;align-items:center}
+    .brand{justify-content:center;padding:4px 0 16px;gap:0}
+    .brand b,.brand small{display:none}
+    .navbtn{padding:12px;justify-content:center;gap:0}
+    .navbtn span.t{display:none}
+    .navbtn .ic{width:auto;font-size:20px}
+    /* 窄屏也保留底部入口，改为图标按钮 */
+    .aside-foot{display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 2px;font-size:10px}
+    .aside-foot #connTxt{display:none}
+    .aside-foot>div{margin-top:4px!important;display:flex;flex-direction:column;gap:6px}
+    .aside-foot .btn{width:44px;padding:8px 0;font-size:0;line-height:1}
+    .aside-foot .btn::before{font-size:16px}
+    #btnSrvSet::before{content:"⚙️"}
+    #btnAdmin::before{content:"👤"}
+    #btnNotice::before{content:"🔔"}
+    #btnLogout::before{content:"🚪"}
+    .login-card{padding:28px 20px;border-radius:12px}
+    .login-card h1{font-size:20px}
+    .stgrid{grid-template-columns:1fr 1fr;gap:8px}
+    .stpill{padding:12px 8px;font-size:13px}
+    .m{max-width:85%}
+    .m .av{width:32px;height:32px;font-size:11px}
+    .m .bub{padding:8px 11px;font-size:13px}
+    #msgs{padding:14px 12px;gap:12px}
+    .sendbar{padding:10px 12px}
+    .sendbar .btn{padding:10px 18px}
+    .panel-hd{padding:10px 12px;gap:6px}
+    .panel-hd h2{font-size:15px}
+    .rtab{padding:5px 10px;font-size:12px}
+    .panel-body{padding:14px}
+    .peers{grid-template-columns:1fr 1fr;gap:10px}
+    .peer{padding:16px}
+    .peer .av{width:44px;height:44px;font-size:16px;border-radius:12px}
+    .peer .nm{font-size:14px}
+    .cards{grid-template-columns:1fr 1fr;gap:10px}
+    .card{padding:14px}
+    .big{font-size:24px}
+    .tts-row{flex-direction:column}
+    .tts-row input{min-width:0}
+    .tts-row select{padding:10px 12px}
+    .call-av{width:80px;height:80px;font-size:28px;border-radius:24px}
+    .call-nm{font-size:18px}
+    .call-st{margin-bottom:28px}
+    .call-acts{gap:18px}
+    .cbtn{width:52px;height:52px;font-size:18px}
+  }
+
+  /* ---------- 平板通用触摸优化 ---------- */
+  @media(min-width:721px) and (max-width:1194px) and (pointer:coarse){
+    .stpill{padding:14px 10px;font-size:15px}
+    .fld{padding:13px 14px;font-size:16px}
+    .btn{padding:13px 20px;font-size:15px}
+    .rtab{padding:8px 16px;font-size:14px}
+    .navbtn{padding:13px 14px}
+    .sendbar input{padding:13px 14px;font-size:16px}
+    .sendbar .btn{padding:13px 28px}
+    .cbtn{width:66px;height:66px;font-size:24px}
+    .peer .btn{padding:12px 22px;font-size:15px}
+  }
+
+  /* ---------- 小手机 (≤420px) ---------- */
+  @media(max-width:420px){
+    .stgrid{grid-template-columns:1fr}
+    .peers{grid-template-columns:1fr}
+    .cards{grid-template-columns:1fr}
+  }
+
+  /* ---------- 平板横屏 / 宽屏：会话列表 + 聊天双栏 ---------- */
+  @media(min-width:900px){
+    #p-chat.on{display:grid;grid-template-columns:220px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+    #rooms{grid-column:1;grid-row:1/span 2;flex-direction:column;flex-wrap:nowrap;align-items:stretch;
+      justify-content:flex-start;gap:4px;padding:14px 10px;border-bottom:none;
+      border-right:1px solid var(--line);overflow-y:auto}
+    #rooms::before{content:"会话";font-size:12px;color:var(--sub);padding:2px 10px 8px;letter-spacing:.5px}
+    #rooms .rtab{width:100%;text-align:left;border:none;background:transparent;border-radius:8px;
+      padding:10px 12px;font-size:14px;line-height:1.4;color:#4e5561}
+    #rooms .rtab:hover{background:#f2f3f5;color:var(--tx);border:none}
+    #rooms .rtab.on{background:var(--acc-soft);color:var(--acc);font-weight:600}
+    #rooms .rtab{padding-right:36px}
+    #rooms .rtab .badge{position:absolute;right:10px;top:12px;transform:none;margin-left:0}
+    #rooms .rtab.on .badge{background:#e5484d}
+    #rooms .rt-sub{display:block;font-size:11px;font-weight:400;color:var(--sub);margin-top:3px;
+      white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #msgs{grid-column:2;grid-row:1}
+    .sendbar{grid-column:2;grid-row:2}
+    .sendbar .btn{min-width:96px}
+  }
+
+  /* ---------- 触屏平板：会话项加大热区 ---------- */
+  @media(min-width:900px) and (pointer:coarse){
+    #rooms .rtab{padding:13px 12px;font-size:15px}
+    #rooms .rt-sub{font-size:12px;margin-top:4px}
+  }
+  /* ================= 深色专业控制台 ================= */
+  html{color-scheme:dark}
+  body{background:
+    radial-gradient(1100px 520px at 82% -12%, rgba(59,130,246,.16), transparent 62%),
+    radial-gradient(900px 520px at -8% 112%, rgba(34,211,238,.08), transparent 62%),
+    var(--bg);color:var(--tx)}
+  ::-webkit-scrollbar-thumb{background:#243449}
+  ::-webkit-scrollbar-thumb:hover{background:#31465f}
+  #login{background:radial-gradient(900px 500px at 18% 0%, rgba(59,130,246,.18), transparent 60%),var(--bg)}
+  .login-card{background:linear-gradient(180deg,#131e2b,#0e1722);border:1px solid var(--line);box-shadow:var(--shadow)}
+  .login-card .sub{color:var(--sub)}
+  .logo{background:linear-gradient(135deg,#2563eb,#0ea5e9);box-shadow:0 8px 22px rgba(37,99,235,.35)}
+  .stpill{background:#0f1824;border-color:var(--line);color:var(--tx)}
+  .stpill:hover{border-color:var(--acc)}
+  .stpill.on{background:var(--acc-soft);border-color:var(--acc);color:#8ec5ff}
+  .fld{background:#0e1723;border-color:var(--line);color:var(--tx)}
+  .fld::placeholder{color:#5f7288}
+  .fld:focus{background:#101c2a;border-color:var(--acc)}
+  .btn{background:linear-gradient(135deg,#2563eb,#1d4ed8);box-shadow:0 4px 14px rgba(37,99,235,.25)}
+  .btn:hover{background:linear-gradient(135deg,#3b82f6,#2563eb)}
+  .btn.ghost{background:transparent;border-color:var(--line);color:var(--sub);box-shadow:none}
+  .btn.ghost:hover{color:var(--tx);border-color:#33506f;background:#16212f}
+  aside{background:linear-gradient(180deg,#0e1723,#0a121b);border-right:1px solid var(--line)}
+  .navbtn{color:var(--sub)}
+  .navbtn:hover{background:#152234;color:var(--tx)}
+  .navbtn.on{background:linear-gradient(90deg,rgba(59,130,246,.20),rgba(59,130,246,.04));color:#8ec5ff;
+    box-shadow:inset 2px 0 0 var(--acc)}
+  .aside-foot{border-top-color:var(--line)}
+  .panel-hd{background:rgba(18,27,39,.55)}
+  .card,.peer,.adm-box{background:var(--card);border-color:var(--line)}
+  .card:hover,.peer:hover{border-color:#2f4b6d;box-shadow:0 10px 28px rgba(0,0,0,.35)}
+  .big{color:#7dd3fc}
+  .rtab{background:#0f1824;border-color:var(--line);color:var(--sub)}
+  .rtab:hover{border-color:var(--acc);color:#8ec5ff}
+  .rtab.on{background:var(--acc);border-color:var(--acc);color:#fff}
+  #rooms .rtab{color:var(--sub)}
+  #rooms .rtab:hover{background:#152234;color:var(--tx)}
+  #rooms .rtab.on{background:var(--acc-soft);color:#8ec5ff}
+  .m .bub{background:#16212f;border:1px solid var(--line);box-shadow:none}
+  .m.me .bub{background:linear-gradient(135deg,#2563eb,#1d4ed8);border:none}
+  .sendbar{background:rgba(18,27,39,.75)}
+  .tts-row select{background:#0e1723;border-color:var(--line);color:var(--tx)}
+  .ao-tag{background:rgba(239,68,68,.14);color:#fca5a5}
+  .ao-sug{background:#0f1a27;color:#b9c7d9}
+  .ao-sug .ai{color:#7dd3fc}
+  .call-overlay{background:rgba(5,9,14,.86)}
+  .cbtn.mute{background:#16212f;border-color:var(--line);color:var(--tx)}
+  .adm{background:rgba(2,6,12,.68)}
+  .adm-row{border-color:var(--line)}
+  .log-item,.tts-log .row{border-top-color:var(--line)}
+  .filterbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 22px;
+    border-bottom:1px solid var(--line);background:rgba(18,27,39,.4)}
+  .filterbar .fld{margin:0;padding:8px 12px;font-size:13px}
+  .ao-tag.ok{background:rgba(34,197,94,.14);color:#86efac}
+  .ao-row.cfm{opacity:.72;border-left-color:#2f6b4a}
+  .ao-cf{padding:4px 12px;font-size:12px;margin-left:auto}
+  .ao-del{padding:4px 10px;font-size:12px;color:#fca5a5;border-color:rgba(239,68,68,.3);margin-left:6px}
+  @media(max-width:720px){.filterbar{padding:8px 12px}}
+  /* 环境监控 */
+  .seg{display:inline-flex;background:#0e1723;border:1px solid var(--line);border-radius:9px;padding:3px;gap:2px}
+  .segbtn{border:none;background:transparent;color:var(--sub);padding:6px 14px;border-radius:7px;
+    font-size:13px;cursor:pointer;transition:.15s}
+  .segbtn:hover{color:var(--tx)}
+  .segbtn.on{background:var(--acc);color:#fff}
+  .env-sec-hd{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;
+    margin:20px 0 10px;color:#cfe0f5}
+  .mon-bar{display:flex;align-items:center;gap:10px;padding:10px 22px 0}
+  .mon-bar .fld{width:160px;margin:0}
+  .mon-bar .muted{font-size:12px}
+  .env-sec-hd:first-child{margin-top:0}
+  .env-sec-hd .muted{margin-left:auto;font-weight:400}
+  .env-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+  .env-scripts{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .env-scripts .fld{min-width:220px}
+  .env-alarm{margin-top:8px;font-size:11.5px;color:#fca5a5;background:rgba(239,68,68,.10);
+    border:1px solid rgba(239,68,68,.22);border-radius:7px;padding:6px 8px;line-height:1.5}
+  .tx-role{margin-left:auto;font-size:10px;padding:1px 8px;border-radius:99px;
+    border:1px solid var(--line);color:var(--sub);white-space:nowrap}
+  .tx-role.main{color:#7dd3fc;border-color:rgba(59,130,246,.5);background:rgba(59,130,246,.12)}
+  .batt-th{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px;padding-top:9px;border-top:1px solid var(--line)}
+  .batt-th .fld{width:calc(50% - 3px);margin:0;padding:5px 8px;font-size:11.5px}
+  .batt-th .btn{padding:5px 8px;font-size:11px}
+  /* 配置中心 / 工具门户 */
+  .cfg-note{padding:8px 22px;font-size:12px;color:#fbbf24;background:rgba(245,158,11,.08);
+    border-bottom:1px solid rgba(245,158,11,.18)}
+  .cfg-card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:12px}
+  .cfg-card .hd{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;margin-bottom:10px;flex-wrap:wrap}
+  .cfg-card .hd .muted{margin-left:auto;font-weight:400}
+  .cfg-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .cfg-grid .fld{margin:0}
+  .cfg-chips{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--sub);margin-top:8px}
+  .cfg-chips label{display:inline-flex;align-items:center;gap:4px;cursor:pointer}
+  .cfg-day{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+  .cfg-day .d{width:40px;color:var(--sub);font-size:12px;flex:none}
+  .cfg-day .fld{margin:0;padding:7px 10px;font-size:12px}
+  .cfg-del{border:none;background:transparent;color:#f87171;cursor:pointer;font-size:12px;margin-left:auto}
+  .tool-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+  .tool-card{display:flex;gap:12px;align-items:flex-start;background:linear-gradient(180deg,#141f2d,#101924);
+    border:1px solid var(--line);border-radius:14px;padding:16px;text-decoration:none;color:var(--tx);transition:.15s}
+  .tool-card:hover{border-color:var(--acc);transform:translateY(-2px)}
+  .tool-card .ic{width:40px;height:40px;border-radius:10px;background:#13233a;display:flex;align-items:center;
+    justify-content:center;font-size:20px;flex:none}
+  .tool-card b{font-size:13px;display:block;margin-bottom:3px}
+  .tool-card span{font-size:11.5px;color:var(--sub);line-height:1.45}
+  @media(max-width:720px){
+    .cfg-grid{grid-template-columns:1fr}
+    .tool-grid{grid-template-columns:1fr}
+    .cfg-day .fld{flex:1;min-width:0}
+    .env-hist-bar .fld{min-width:0;flex:1}
+    .home-row .t{width:52px}
+    .home-row .s{width:64px}
+  }
+  @media(max-width:420px){
+    .home-kpis{grid-template-columns:1fr}
+    .env-grid{grid-template-columns:1fr}
+  }
+  .env-card{background:linear-gradient(180deg,#141f2d,#101924);border:1px solid var(--line);
+    border-radius:12px;padding:14px 15px;transition:.15s}
+  .env-card:hover{border-color:#2f4b6d}
+  .env-card.off{opacity:.5}
+  .env-card .hd{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;line-height:1.3}
+  .env-card .rm{font-size:11px;color:var(--sub);margin:4px 0 10px}
+  .env-card .tv{font-size:24px;font-weight:700;color:#eaf2ff;line-height:1.15}
+  .env-card .tv small{font-size:12px;color:var(--sub);font-weight:500}
+  .env-card .kv2{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--sub);margin-top:8px}
+  .env-card .kv2 b{color:#b9cfe8;font-weight:600}
+  .env-card .ft{font-size:11px;color:#617089;margin-top:8px}
+  .ac-state{padding:2px 8px;border-radius:99px;font-size:11px;font-weight:600;
+    background:rgba(59,130,246,.16);color:#93c5fd}
+  .ac-state.off{background:rgba(148,163,184,.14);color:#94a3b8}
+  .ac-ctl{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:9px;padding-top:9px;
+    border-top:1px solid var(--line)}
+  .ac-ctl .btn{padding:4px 8px;font-size:11px}
+  .ac-ctl .fld{margin:0;width:auto;padding:4px 6px;font-size:11.5px}
+  .ac-set{font-size:11.5px;color:var(--sub)}
+  .env-hist-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+  .env-hist-bar .fld{margin:0;width:auto;min-width:130px}
+  .chart-wrap{height:340px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
+  #histChart{width:100%;height:100%;display:block}
+  @media(max-width:720px){
+    .env-grid{grid-template-columns:1fr 1fr;gap:10px}
+    .env-card{padding:12px}
+    .env-card .tv{font-size:20px}
+    .chart-wrap{height:240px}
+  }
+  #xzBar{background:rgba(18,27,39,.75)}
+  #xzBar label{color:var(--sub)}
+  .toast{background:#1b2939;border:1px solid var(--line)}
+  /* 侧栏分组 */
+  .navbody{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding-bottom:6px}
+  .navgroup{margin-top:10px;display:flex;flex-direction:column;gap:2px}
+  .navtitle{font-size:10.5px;color:#59708a;letter-spacing:.14em;padding:6px 12px 4px}
+  /* 顶栏 */
+  #topbar{height:54px;flex:none;display:flex;align-items:center;gap:12px;padding:0 22px;
+    border-bottom:1px solid var(--line);background:rgba(10,17,25,.72);backdrop-filter:blur(12px)}
+  #tbTitle{font-size:15px;font-weight:600;letter-spacing:.02em}
+  .tb-right{margin-left:auto;display:flex;align-items:center;gap:10px}
+  .tb-chip{font-size:12px;color:var(--sub);border:1px solid var(--line);border-radius:99px;
+    padding:4px 10px;background:#0f1824;white-space:nowrap}
+  .tb-time{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;color:#9fb3cc}
+  /* 总览 */
+  .home-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:16px}
+  .kpi{position:relative;background:linear-gradient(180deg,#141f2d,#101924);border:1px solid var(--line);
+    border-radius:14px;padding:16px 18px;overflow:hidden;box-shadow:var(--shadow)}
+  .kpi::before{content:"";position:absolute;left:0;top:0;height:2px;width:100%;
+    background:linear-gradient(90deg,var(--acc),rgba(34,211,238,.4),transparent)}
+  .kpi-ic{position:absolute;right:14px;top:14px;font-size:18px;opacity:.45}
+  .kpi-v{font-size:26px;font-weight:700;color:#eaf2ff;margin:6px 0 4px;line-height:1.15}
+  .kpi-v small{font-size:13px;color:var(--sub);font-weight:500;margin-left:3px}
+  .kpi-l{font-size:12px;color:var(--sub)}
+  .home-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px}
+  .home-sec{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .home-sec-hd{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);
+    font-size:13px;font-weight:600}
+  .home-sec-hd .muted{margin-left:auto;font-weight:400}
+  .home-list{display:flex;flex-direction:column}
+  .home-row{display:flex;align-items:center;gap:10px;padding:10px 16px;font-size:13px;
+    border-bottom:1px solid rgba(34,48,67,.65);cursor:default}
+  .home-row:last-child{border-bottom:none}
+  .home-row .t{color:var(--sub);font-size:12px;width:62px;flex:none;font-variant-numeric:tabular-nums}
+  .home-row .s{color:#9fb3cc;font-size:12px;width:82px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .home-row .x{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .home-empty{padding:18px 16px;color:var(--sub);font-size:13px}
+  .quick{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-top:16px}
+  .quick button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 10px;
+    border-radius:12px;border:1px solid var(--line);background:#111b27;color:var(--sub);cursor:pointer;
+    font-size:12px;transition:.15s}
+  .quick button:hover{border-color:var(--acc);color:#8ec5ff;background:#13233a}
+  .quick .ic{font-size:20px}
+  @media(max-width:1023px){.navtitle{display:none}.navgroup{margin-top:4px}}
+  @media(max-width:900px){.home-grid{grid-template-columns:1fr}}
+  @media(max-width:720px){
+    #topbar{height:48px;padding:0 12px}
+    .tb-chip{display:none}
+    .tb-time{font-size:11px}
+    .home-kpis{grid-template-columns:1fr 1fr;gap:10px}
+    .kpi{padding:13px 14px}
+    .kpi-v{font-size:22px}
+  }
+</style>
+</head>
+<body>
+
+<!-- 登录 -->
+<div id="login">
+  <div class="login-card">
+    <div class="logo">🌐</div>
+    <h1>台站互联</h1>
+    <div class="sub">选择你所在的台站，接入实时对讲与文字聊天</div>
+    <div class="srvrow">
+      <input class="fld" id="srvAddr" placeholder="服务器地址，如 192.168.1.105:8010" autocomplete="off" spellcheck="false">
+      <button class="btn ghost" id="btnSrvTest">测试</button>
+    </div>
+    <div class="stgrid" id="stGrid"></div>
+    <input class="fld" id="myName" placeholder="昵称（可选）" maxlength="20">
+    <div class="srvrow" style="margin-bottom:12px">
+      <input class="fld" id="accUser" placeholder="账号（选填，管理员必填）" autocomplete="username">
+      <input class="fld" id="accPwd" type="password" placeholder="密码" autocomplete="current-password">
+    </div>
+    <button class="btn full" id="btnConnect">进入系统</button>
+  </div>
+</div>
+
+<!-- 主界面 -->
+<div id="app">
+  <aside>
+    <div class="brand"><div class="logo">🌐</div><div><b>台站互联</b><small id="meLabel"></small></div></div>
+    <div class="navbody">
+      <button class="navbtn on" data-p="home"><span class="ic">🖥</span><span class="t">总览</span></button>
+      <div class="navgroup"><div class="navtitle">通讯</div>
+        <button class="navbtn" data-p="chat"><span class="ic">💬</span><span class="t">文字聊天</span></button>
+        <button class="navbtn" data-p="voice"><span class="ic">🎙</span><span class="t">实时对讲</span></button>
+      </div>
+      <div class="navgroup"><div class="navtitle">监控</div>
+        <button class="navbtn" data-p="data"><span class="ic">📊</span><span class="t">环境与电池</span></button>
+        <button class="navbtn" data-p="inspect"><span class="ic">🔍</span><span class="t">仪表巡检</span></button>
+        <button class="navbtn" data-p="twin"><span class="ic">🛰</span><span class="t">3D看板</span></button>
+        <button class="navbtn" data-p="portal"><span class="ic">🧰</span><span class="t">工具门户</span></button>
+      </div>
+      <div class="navgroup"><div class="navtitle">告警</div>
+        <button class="navbtn" data-p="alerts" id="btnAlerts"><span class="ic">🚨</span><span class="t">告警中心</span><span class="abadge" id="alertBadge" style="display:none"></span></button>
+      </div>
+      <div class="navgroup"><div class="navtitle">管理</div>
+        <button class="navbtn" data-p="cfg"><span class="ic">⚙️</span><span class="t">配置中心</span></button>
+        <button class="navbtn" data-p="logs" id="btnLogs" style="display:none"><span class="ic">🗂</span><span class="t">聊天记录</span></button>
+      </div>
+    </div>
+    <div class="aside-foot"><span class="dot off" id="connDot"></span><span id="connTxt">未连接</span>
+      <div style="margin-top:10px"><button class="btn ghost" style="padding:6px 12px;font-size:12px" id="btnSrvSet">服务器设置</button>
+      <button class="btn ghost" style="padding:6px 12px;font-size:12px;display:none" id="btnAdmin">管理</button>
+      <button class="btn ghost" style="padding:6px 12px;font-size:12px" id="btnNotice">提醒：开</button>
+      <button class="btn ghost" style="padding:6px 12px;font-size:12px" id="btnLogout">退出</button></div>
+    </div>
+  </aside>
+  <main>
+    <div id="topbar">
+      <div id="tbTitle">总览</div>
+      <div class="tb-right">
+        <span class="tb-chip" id="tbOnline">台站 --</span>
+        <span class="tb-chip" id="tbAlerts">告警 --</span>
+        <span class="tb-time" id="tbClock">--:--:--</span>
+        <span class="dot off" id="tbDot"></span>
+      </div>
+    </div>
+    <!-- 总览 -->
+    <div class="panel on" id="p-home">
+      <div class="panel-hd"><h2>总览</h2><span class="muted" id="homeTime"></span>
+        <button class="btn ghost" id="btnHomeRefresh" style="padding:7px 16px;font-size:13px">刷新</button>
+      </div>
+      <div class="panel-body" id="homeBody"><div class="muted">加载中…</div></div>
+    </div>
+    <!-- 聊天 -->
+    <div class="panel" id="p-chat">
+      <div class="panel-hd" id="rooms"></div>
+      <div id="msgs"></div>
+      <div class="sendbar">
+        <input class="fld" id="chatInput" placeholder="输入消息，回车发送" style="margin:0">
+        <button class="btn" id="btnSend">发送</button>
+      </div>
+    </div>
+    <!-- 实时对讲 -->
+    <div class="panel" id="p-voice">
+      <div class="panel-hd"><h2>实时对讲</h2>
+        <span class="muted" id="voiceHint">点台站「呼叫」直接接通，无需接听；其他台站可随时加入</span>
+        <button class="btn" id="btnVoiceJoin" style="padding:7px 18px;font-size:13px">加入对讲</button>
+      </div>
+      <div class="panel-body"><div class="peers" id="peers"></div></div>
+    </div>
+    <!-- 环境与电池（合并页；环境接口支持 ?station= 台站过滤） -->
+    <div class="panel" id="p-data">
+      <div class="panel-hd"><h2>环境与电池</h2><span class="muted" id="envTime"></span>
+        <div class="seg" id="envTabs">
+          <button class="segbtn on" data-tab="live">实时</button>
+          <button class="segbtn" data-tab="hist">历史</button>
+        </div>
+        <button class="btn ghost" id="btnRefresh" style="padding:7px 16px;font-size:13px">刷新</button>
+      </div>
+      <div class="mon-bar">
+        <span class="muted">台站</span>
+        <select id="monStation" class="fld"></select>
+        <span class="muted" id="monHint"></span>
+      </div>
+      <div class="panel-body">
+        <div id="envLive"><div class="muted">加载中…</div></div>
+        <div id="envHist" style="display:none">
+          <div class="env-hist-bar">
+            <select class="fld" id="histSensor"></select>
+            <select class="fld" id="histHours">
+              <option value="6">近 6 小时</option>
+              <option value="24" selected>近 24 小时</option>
+              <option value="72">近 72 小时</option>
+              <option value="168">近 7 天</option>
+            </select>
+            <button class="btn" id="btnHistQuery" style="padding:9px 16px">查询</button>
+            <span class="muted" id="histStat"></span>
+          </div>
+          <div class="chart-wrap"><canvas id="histChart"></canvas></div>
+        </div>
+        <div class="card tts">
+          <h3>小智语音播报 · 会实际出声</h3>
+          <div class="tts-row">
+            <input class="fld" id="ttsMsg" placeholder="播报内容">
+            <select id="ttsStation"></select>
+            <button class="btn" id="btnTts">推送播报</button>
+          </div>
+          <div class="tts-log" id="ttsLog"></div>
+        </div>
+
+        <div class="env-sec-hd" id="battHead" style="margin-top:24px">
+          <span>电池管理</span>
+          <span class="muted" id="battTime"></span>
+          <button class="btn ghost" id="btnBattRefresh" style="padding:5px 12px;font-size:12px">刷新</button>
+        </div>
+        <div id="monBattNote"></div>
+        <div id="battBody"><div class="muted">加载中…</div></div>
+      </div>
+    </div>
+    <!-- 配置中心 -->
+    <div class="panel" id="p-cfg">
+      <div class="panel-hd"><h2>配置中心</h2><span class="muted" id="cfgHint"></span>
+        <div class="seg" id="cfgTabs">
+          <button class="segbtn on" data-tab="push">推送</button>
+          <button class="segbtn" data-tab="daily">日报</button>
+          <button class="segbtn" data-tab="shield">频率屏蔽</button>
+        </div>
+        <button class="btn ghost" id="btnCfgRefresh" style="padding:7px 16px;font-size:13px">刷新</button>
+      </div>
+      <div class="cfg-note">过渡期 105 仍可正常使用；145 与 105 改的是同一份配置，保存前会自动检查 105 是否已变化，避免误覆盖。145 全部完成后再统一切到 145 维护。</div>
+      <div class="panel-body" id="cfgBody"><div class="muted">加载中…</div></div>
+    </div>
+    <!-- 工具门户 -->
+    <div class="panel" id="p-portal">
+      <div class="panel-hd"><h2>工具门户</h2><span class="muted" id="portalSub"></span>
+        <button class="btn ghost" id="btnPortalRefresh" style="padding:7px 16px;font-size:13px">刷新</button>
+      </div>
+      <div class="panel-body" id="portalBody"><div class="muted">加载中…</div></div>
+    </div>
+    <!-- 仪表巡检（自建页面，数据来自 11.69 智能仪表识别系统） -->
+    <div class="panel" id="p-inspect">
+      <div class="panel-hd"><h2>仪表巡检</h2>
+        <span class="muted" id="inspectState">--</span>
+        <span class="muted" id="inspectQueue"></span>
+        <button class="btn ghost" id="inspectReload" style="padding:7px 14px;font-size:13px">刷新</button>
+        <button class="btn ghost" id="inspectNew" style="padding:7px 14px;font-size:13px">新窗口</button>
+      </div>
+      <div class="inspect-wrap">
+        <iframe id="inspectFrame" title="仪表巡检" allow="fullscreen"></iframe>
+      </div>
+    </div>
+    <!-- 3D 看板（内嵌 Three.js 场景 + 全量数据） -->
+    <div class="panel" id="p-twin">
+      <div id="twinEmpty"><div><b>3D 看板建设中</b><span>目前仅开放「宁波中波台」，其他台站后续接入</span></div></div>
+      <iframe id="twinFrame" title="台站 3D 看板" allow="fullscreen"></iframe>
+    </div>
+    <!-- 告警中心（来自 5001 告警系统） -->
+    <div class="panel" id="p-alerts">
+      <div class="panel-hd">
+        <h2>告警中心</h2>
+        <span class="muted" id="afSummary">--</span>
+        <button class="btn ghost" id="btnDetect" style="padding:7px 14px;font-size:13px">检测：--</button>
+        <button class="btn ghost" id="btnAfAllConfirm" style="padding:7px 14px;font-size:13px">全部确认</button>
+        <button class="btn ghost" id="btnAfQuery" style="padding:7px 16px;font-size:13px">刷新</button>
+      </div>
+      <div class="filterbar">
+        <input class="fld" id="afQ" placeholder="关键词" style="width:140px">
+        <select class="fld" id="afStation" style="width:auto"></select>
+        <select class="fld" id="afStatus" style="width:auto">
+          <option value="">全部状态</option>
+          <option value="报警">报警</option>
+        </select>
+        <input class="fld" id="afStart" type="date" style="width:auto">
+        <span class="muted">至</span>
+        <input class="fld" id="afEnd" type="date" style="width:auto">
+      </div>
+      <div class="panel-body">
+        <div class="aolist" id="aoList"><span class="muted">加载中...</span></div>
+      </div>
+    </div>
+    <!-- 聊天记录查询（管理员） -->
+    <div class="panel" id="p-logs">
+      <div class="panel-hd"><h2>聊天记录查询</h2><span class="muted">仅管理员 · 最多 500 条</span></div>
+      <div class="panel-body">
+        <div class="card">
+          <div class="log-filter">
+            <input class="fld" id="logQ" placeholder="关键词（可选）">
+            <select class="fld" id="logRoom"></select>
+            <input class="fld" id="logStart" type="date" title="开始日期">
+            <input class="fld" id="logEnd" type="date" title="结束日期">
+            <button class="btn" id="btnLogQuery">查询</button>
+          </div>
+          <div class="log-result" id="logResult"><span class="muted">设置条件后点「查询」</span></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- 实时对讲浮层 -->
+<div class="call-overlay" id="callOverlay">
+  <div class="call-card">
+    <div class="call-nm">实时对讲</div>
+    <div class="call-st" id="callSt"></div>
+    <div class="call-people" id="callPeople"></div>
+    <div class="call-acts">
+      <button class="cbtn mute" id="btnMute" title="静音">🎙</button>
+      <button class="cbtn hangup" id="btnHangup" title="结束对讲">✖</button>
+    </div>
+    <div id="remoteAudios"></div>
+  </div>
+</div>
+  <!-- 用户与角色管理 -->
+  <div class="adm" id="adminModal">
+    <div class="adm-box">
+      <div class="adm-hd"><b>用户与角色管理</b><button class="btn ghost" id="admClose">关闭</button></div>
+      <div class="adm-sec">
+        <h3>角色</h3>
+        <div class="adm-list" id="roleList"></div>
+      </div>
+      <div class="adm-sec">
+        <h3>用户</h3>
+        <div class="adm-list" id="userList"></div>
+        <div class="adm-form">
+          <input class="fld" id="newUser" placeholder="用户名" autocomplete="off">
+          <input class="fld" id="newPwd" type="password" placeholder="密码（≥6 位）" autocomplete="new-password">
+          <select class="fld" id="newRole"></select>
+          <button class="btn" id="btnAddUser">添加用户</button>
+        </div>
+      </div>
+      <div class="adm-sec">
+        <h3>我的密码</h3>
+        <div class="adm-form">
+          <input class="fld" id="oldPwd" type="password" placeholder="原密码" autocomplete="current-password">
+          <input class="fld" id="chgPwd" type="password" placeholder="新密码（≥6 位）" autocomplete="new-password">
+          <button class="btn" id="btnChgPwd">修改密码</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<div class="unread-tip" id="unreadTip" title="点击跳到未读会话"></div>
+<div class="toast" id="toast"></div>
+<div class="alert-popups" id="alertPopups"></div>
+
+<!-- 小智小浮窗（右下角，可缩放，切页面不中断） -->
+<style>
+  #xzFab{position:fixed;right:22px;bottom:22px;z-index:9998;display:flex;align-items:center;gap:8px;
+    background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;border:none;border-radius:30px;
+    padding:11px 20px;font-size:14px;font-weight:700;cursor:pointer;
+    box-shadow:0 8px 24px rgba(37,99,235,.42)}
+  #xzFab.hidden{display:none}
+  #xzFab.off{background:linear-gradient(135deg,#475569,#334155);box-shadow:0 8px 24px rgba(51,65,85,.4)}
+  .xz-dot{width:9px;height:9px;border-radius:50%;background:#94a3b8;flex-shrink:0}
+  .xz-dot.online{background:#34d399;box-shadow:0 0 8px rgba(52,211,153,.8)}
+  #xzFloat{position:fixed;right:22px;bottom:84px;z-index:9999;width:320px;height:420px;
+    min-width:min(260px,calc(100vw - 24px));min-height:min(320px,calc(100vh - 104px));
+    max-width:calc(100vw - 24px);max-height:calc(100vh - 104px);
+    background:#0d1522;border:1px solid #22324a;border-radius:14px;overflow:hidden;
+    box-shadow:0 18px 50px rgba(0,0,0,.55);display:flex;flex-direction:column}
+  #xzFloat.hidden{display:none}
+  .xz-fhead{display:flex;align-items:center;justify-content:space-between;gap:8px;
+    padding:9px 12px;background:linear-gradient(135deg,#1e3a8a,#1d4ed8);color:#fff;
+    font-size:13px;font-weight:600;flex-shrink:0}
+  .xz-fhead>span{display:flex;align-items:center;gap:7px}
+  .xz-fhead{cursor:move;touch-action:none;user-select:none}
+  #xzFloat.dragging{user-select:none}
+  #xzFloat.dragging #xzFrame{pointer-events:none}
+  .xz-facts{display:flex;align-items:center;gap:6px}
+  .xz-facts button{width:24px;height:24px;border:none;border-radius:50%;cursor:pointer;
+    background:rgba(255,255,255,.18);color:#fff;font-size:14px;line-height:1}
+  .xz-facts button:hover{background:rgba(255,255,255,.3)}
+  #xzFilter{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;
+    background:#0a121e;border-bottom:1px solid #1c2b41;font-size:11.5px;color:#c9d7ea;flex-shrink:0}
+  #xzFilter.hidden{display:none}
+  #xzFilter label{display:flex;align-items:center;gap:3px}
+  #xzFilter .xz-st{transform:scale(.9)}
+  #xzFloat #xzFrame{flex:1;width:100%;min-height:0;border:0;display:block;background:#0b111c}
+  #xzResize{position:absolute;right:0;bottom:0;width:22px;height:22px;cursor:nwse-resize;
+    z-index:10;touch-action:none}
+  #xzResize::after{content:'';position:absolute;right:3px;bottom:3px;width:11px;height:11px;
+    border-right:3px solid #3b82f6;border-bottom:3px solid #3b82f6;border-bottom-right-radius:3px;opacity:.8}
+  #xzFloat.resizing{user-select:none}
+  #xzFloat.resizing #xzFrame{pointer-events:none}
+  @media (max-width:640px){
+    #xzFab{right:12px;bottom:14px;padding:10px 16px}
+    #xzFloat{right:8px;bottom:74px;width:calc(100vw - 16px);height:min(62vh,440px)}
+  }
+</style>
+<button id="xzFab" class="hidden" title="打开小智"><span class="xz-dot" id="xzFabDot"></span><span id="xzFabLabel">小智</span></button>
+<div id="xzFloat" class="hidden">
+  <div class="xz-fhead">
+    <span><span class="xz-dot" id="xzHeadDot"></span>小智</span>
+    <div class="xz-facts">
+      <button id="xzFilterBtn" title="台站过滤">⚙</button>
+      <button id="xzMin" title="最小化（保持播报）">–</button>
+      <button id="xzClose" title="关闭（停止播报）">×</button>
+    </div>
+  </div>
+  <div id="xzFilter" class="hidden">
+    <b>台站过滤</b>
+    <label><input type="checkbox" id="xzAll"> 全部</label>
+    <span id="xzStations"></span>
+    <button class="btn ghost" id="btnXzSave" style="padding:4px 10px;font-size:11.5px">保存</button>
+  </div>
+  <iframe id="xzFrame" title="小智语音" allow="microphone; autoplay; fullscreen"></iframe>
+  <div id="xzResize" title="拖拽调整大小"></div>
+</div>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>document.querySelectorAll(s);
+const AV_COLORS=["#3370ff","#7f3bf5","#00b259","#ff8800","#f54a45","#00a8b5","#d83bd8","#5244d8"];
+let STATIONS=[], me="", room="广播", chatWs=null, voiceWs=null;
+const voiceOnline=new Set(), msgStore={};
+// ---- 账号 ----
+const ADMIN_ID="管理员";
+const PERM_NAMES={chat:"聊天",voice:"对讲",data:"看板",tts:"播报",admin:"管理"};
+let AUTH=null;   // {token, user:{id,username,role,perms}}
+const authHeaders=()=>AUTH?{Authorization:"Bearer "+AUTH.token}:{};
+async function apiJson(path,opt={}){
+  const r=await fetch(api(path),{method:opt.method||"GET",body:opt.body,
+    headers:{"Content-Type":"application/json",...authHeaders()}});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(d.detail||("HTTP "+r.status));
+  return d;
+}
+const avColor=s=>AV_COLORS[[...s].reduce((a,c)=>a+c.charCodeAt(0),0)%AV_COLORS.length];
+const avHTML=s=>`<div class="av" style="background:${avColor(s)}">${s.slice(0,2)}</div>`;
+function toast(t){const el=$("#toast");el.textContent=t;el.classList.add("show");clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove("show"),2600)}
+
+// ---------------- 消息提醒（未读角标 / 提示音 / 桌面通知 / 标题闪烁 / 震动） ----------------
+const unread={};                                            // room -> 未读数
+let noticeOn=localStorage.getItem("sl_notice")!=="0";
+let audioCtx=null, flashTimer=null;
+const baseTitle=document.title;
+function initAudio(){
+  if(!audioCtx){ try{ audioCtx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} }
+  if(audioCtx&&audioCtx.state==="suspended")audioCtx.resume();
+  return audioCtx;
+}
+function beep(){
+  if(!noticeOn)return;
+  const ctx=initAudio(); if(!ctx)return;
+  try{
+    const t=ctx.currentTime;
+    // 压缩器把整体响度顶上来，避免单纯加 gain 导致削波
+    const comp=ctx.createDynamicsCompressor();
+    comp.threshold.value=-26; comp.knee.value=24; comp.ratio.value=14;
+    comp.attack.value=.002; comp.release.value=.2;
+    comp.connect(ctx.destination);
+    // 三连响：基音 + 八度泛音双层，三角波打底保持清晰不刺耳
+    [[0,1046],[.18,1318],[.36,1568]].forEach(([off,freq])=>{
+      [[1,.85],[2,.35]].forEach(([mult,peak])=>{
+        const o=ctx.createOscillator(),g=ctx.createGain();
+        o.type="triangle";
+        o.frequency.setValueAtTime(freq*mult,t+off);
+        g.gain.setValueAtTime(.0001,t+off);
+        g.gain.exponentialRampToValueAtTime(peak,t+off+.008);
+        g.gain.exponentialRampToValueAtTime(.0001,t+off+.14);
+        o.connect(g);g.connect(comp);
+        o.start(t+off);o.stop(t+off+.16);
+      });
+    });
+  }catch(e){}
+}
+function desktopNotify(from,text){
+  if(!noticeOn||!("Notification" in window)||Notification.permission!=="granted")return;
+  if(!document.hidden&&document.hasFocus())return;
+  try{
+    const n=new Notification(from+" 发来消息",{body:text,tag:"station-link",silent:true});
+    n.onclick=()=>{window.focus();n.close()};
+  }catch(e){}
+}
+function renderNoticeBtn(){
+  $("#btnNotice").textContent="提醒："+(noticeOn?"开":"关");
+  $("#btnNotice").style.opacity=noticeOn?"1":".55";
+}
+function syncNotice(){
+  const total=Object.values(unread).reduce((a,b)=>a+b,0);
+  const t=total?`(${total>99?"99+":total}) 新消息 · 台站互联`:baseTitle;
+  if(total&&document.hidden){
+    if(!flashTimer)flashTimer=setInterval(()=>{
+      document.title=document.title.startsWith("●")?t:"● 新消息";
+    },900);
+  }else{
+    if(flashTimer){clearInterval(flashTimer);flashTimer=null}
+    document.title=t;
+  }
+  const tip=$("#unreadTip");
+  if(total){ tip.textContent=`你有 ${total>99?"99+":total} 条未读消息`; tip.classList.add("show"); }
+  else tip.classList.remove("show");
+}
+async function askNotice(){
+  if(noticeOn&&"Notification" in window&&Notification.permission==="default"){
+    try{ await Notification.requestPermission(); }catch(e){}
+  }
+  renderNoticeBtn();syncNotice();
+}
+function markVisible(){
+  if(document.hidden||!document.hasFocus())return;
+  if(unread[room])unread[room]=0;
+  syncNotice();renderRooms();
+}
+window.addEventListener("focus",markVisible);
+document.addEventListener("visibilitychange",markVisible);
+$("#btnNotice").onclick=async()=>{
+  noticeOn=!noticeOn;
+  localStorage.setItem("sl_notice",noticeOn?"1":"0");
+  renderNoticeBtn();
+  if(noticeOn){
+    initAudio();
+    await askNotice();
+    toast(("Notification" in window&&Notification.permission==="granted")?"提醒已开启（含桌面通知）":"提醒已开启");
+  }else{
+    $$("#alertPopups .ap-card").forEach(x=>closeAlertPop(x));
+    toast("提醒已关闭");
+  }
+};
+renderNoticeBtn();
+$("#unreadTip").onclick=()=>{
+  const r=Object.keys(unread).find(k=>unread[k]>0);
+  if(!r)return;
+  room=r; unread[r]=0;
+  $$(".navbtn").forEach(x=>x.classList.remove("on"));
+  $$(".panel").forEach(x=>x.classList.remove("on"));
+  const nb=[...$$(".navbtn")].find(b=>b.dataset.p==="chat");
+  if(nb)nb.classList.add("on");
+  $("#p-chat").classList.add("on");
+  syncNotice(); renderRooms(); renderMsgs();
+};
+
+// ---------------- 服务器地址（不写死 IP，可随时修改） ----------------
+const NATIVE=/^(capacitor|file):/.test(location.protocol)||!!window.Capacitor;
+let SERVER="";
+const normSrv=v=>{
+  v=String(v||"").trim().replace(/\/+$/,"");
+  if(!v)return "";
+  if(!/^https?:\/\//i.test(v))v="http://"+v;
+  return v;
+};
+function setServer(v){
+  SERVER=normSrv(v);
+  if(SERVER)localStorage.setItem("sl_server",SERVER);
+  else localStorage.removeItem("sl_server");
+  $("#srvAddr").value=SERVER.replace(/^https?:\/\//,"");
+}
+const api=p=>SERVER+p;
+const wsUrl=p=>SERVER.replace(/^http/,"ws")+p;
+
+async function loadStations(){
+  const r=await fetch(api("/api/stations"),{cache:"no-store"}).then(r=>r.json());
+  if(!Array.isArray(r.stations)||!r.stations.length)throw new Error("返回数据异常");
+  STATIONS=r.stations;
+  $("#stGrid").innerHTML=STATIONS.map(s=>`<div class="stpill" data-s="${s}">${s}</div>`).join("");
+  $$(".stpill").forEach(p=>p.onclick=()=>{$$(".stpill").forEach(x=>x.classList.remove("on"));p.classList.add("on")});
+  const saved=localStorage.getItem("sl_station");
+  const hit=[...$$(".stpill")].find(p=>p.dataset.s===saved)||$$(".stpill")[0];
+  if(hit)hit.classList.add("on");
+  $("#ttsStation").innerHTML=`<option value="">广播（全部台站）</option>`+STATIONS.map(s=>`<option>${s}</option>`).join("");
+  fillMonStations();
+  $("#logRoom").innerHTML=`<option value="">全部台站</option><option value="广播">广播</option>`+STATIONS.map(s=>`<option>${s}</option>`).join("");
+  $("#afStation").innerHTML=`<option value="">全部台站</option>`+STATIONS.map(s=>`<option>${s}</option>`).join("");
+}
+
+async function init(){
+  const saved=localStorage.getItem("sl_server")||(NATIVE?"":location.origin);
+  if(saved)setServer(saved);
+  // 恢复上次登录（token 失效会被后端拒绝，这里顺便校验一次）
+  try{
+    const s=JSON.parse(localStorage.getItem("sl_auth")||"null");
+    if(s&&s.token){
+      AUTH=s;
+      apiJson("/api/me").then(d=>{
+        AUTH={token:s.token,user:d.user};
+        localStorage.setItem("sl_auth",JSON.stringify(AUTH));
+      }).catch(()=>{ AUTH=null; localStorage.removeItem("sl_auth"); });
+    }
+  }catch(e){}
+  $("#myName").value=localStorage.getItem("sl_name")||"";
+  if(!SERVER){
+    $("#stGrid").innerHTML=`<div class="muted" style="grid-column:1/-1;text-align:center;padding:10px 0">请先填写服务器地址并点击「测试」</div>`;
+    return;
+  }
+  try{ await loadStations(); }
+  catch(e){ toast("服务器不可达，请检查地址"); }
+}
+
+$("#btnSrvTest").onclick=async()=>{
+  const v=normSrv($("#srvAddr").value);
+  if(!v)return toast("请填写服务器地址");
+  const old=SERVER; SERVER=v;
+  try{
+    await loadStations();
+    setServer(v);
+    toast(`连接成功，共 ${STATIONS.length} 个台站`);
+  }catch(e){
+    SERVER=old;
+    toast("连接失败："+(e.message||"地址不可达"));
+  }
+};
+
+$("#btnConnect").onclick=async()=>{
+  const v=normSrv($("#srvAddr").value);
+  if(!v)return toast("请填写服务器地址");
+  if(v!==SERVER){
+    setServer(v);
+    try{ await loadStations(); }catch(e){ toast("服务器不可达，请检查地址"); return; }
+  }
+  const p=$(".stpill.on");
+  const uname=$("#accUser").value.trim(), pwd=$("#accPwd").value;
+  let identity="";
+  if(uname){
+    if(!pwd)return toast("请填写密码");
+    try{
+      const d=await apiJson("/api/login",{method:"POST",
+        body:JSON.stringify({username:uname,password:pwd})});
+      AUTH={token:d.token,user:d.user};
+      localStorage.setItem("sl_auth",JSON.stringify(AUTH));
+      if(d.user.perms.includes("admin"))identity=ADMIN_ID;
+      toast(`已登录 ${d.user.username}${d.user.role?"（"+d.user.role+"）":""}`);
+    }catch(e){ return toast("登录失败："+e.message); }
+  }
+  if(!identity){ if(!p) return toast("请选择台站"); identity=p.dataset.s; }
+  me=identity;
+  localStorage.setItem("sl_name",$("#myName").value);
+  if(me!==ADMIN_ID)localStorage.setItem("sl_station",me);
+  fillMonStations();
+  $("#login").style.display="none"; $("#app").classList.add("show");
+  $("#meLabel").textContent=(me===ADMIN_ID?"管理员登录 · ":"当前台站 · ")+me;
+  $("#btnAdmin").style.display=(AUTH&&AUTH.user.perms.includes("admin"))?"":"none";
+  $("#btnLogs").style.display=(AUTH&&AUTH.user.perms.includes("admin"))?"":"none";
+  const q=`?station=${encodeURIComponent(me)}&name=${encodeURIComponent($("#myName").value)}`;
+  const xf=$("#xzFrame"); if(xf)xf.removeAttribute("src");   // 重连时换到新服务器
+  $("#xzFloat").classList.add("hidden"); $("#xzFab").classList.remove("hidden","off");
+  $("#xzFabLabel").textContent="小智"; xzFilterLoaded=false;
+  try{ chatWs&&chatWs.close(); }catch(e){}
+  try{ voiceWs&&voiceWs.close(); }catch(e){}
+  chatWs=new WebSocket(wsUrl("/ws/chat")+q);
+  chatWs.onopen=()=>setConn(true);
+  chatWs.onclose=()=>setConn(false);
+  chatWs.onmessage=e=>onChat(JSON.parse(e.data));
+  voiceWs=new WebSocket(wsUrl("/ws/voice")+q);
+  voiceWs.onmessage=e=>onSignaling(JSON.parse(e.data));
+  voiceWs.onclose=()=>{ if(inRoom)leaveVoice(false); };
+  renderRooms(); renderPeers(); preloadCallAnnounce();
+  $$(".panel").forEach(x=>x.classList.remove("on"));
+  $$(".navbtn").forEach(x=>x.classList.remove("on"));
+  const hb=[...$$(".navbtn")].find(x=>x.dataset.p==="home");
+  if(hb)hb.click(); else { $("#p-home").classList.add("on"); loadHome(); }
+  initAudio(); askNotice();
+  setTimeout(()=>{   // 默认打开小浮窗；上次手动关闭则只显示入口
+    if(localStorage.getItem(XZ_CLOSED)==="1"){
+      $("#xzFab").classList.remove("hidden"); $("#xzFabLabel").textContent="小智";
+    }else xzFloatShow();
+  },1200);
+};
+$("#btnSrvSet").onclick=()=>{
+  const xf=$("#xzFrame"); if(xf)xf.removeAttribute("src");   // 断开旧服务器的小智连接
+  $("#xzFloat").classList.add("hidden"); $("#xzFab").classList.remove("hidden","off");
+  $("#xzFabLabel").textContent="小智"; xzFilterLoaded=false;
+  try{ chatWs&&chatWs.close(); }catch(e){}
+  try{ voiceWs&&voiceWs.close(); }catch(e){}
+  chatWs=voiceWs=null;
+  $("#app").classList.remove("show");
+  $("#login").style.display="flex";
+  $("#srvAddr").focus();
+};
+$("#btnLogout").onclick=()=>{ localStorage.removeItem("sl_auth"); location.reload(); };
+function setConn(on){
+  $("#connDot").className="dot "+(on?"on":"off");
+  $("#connTxt").textContent=on?"已连接":"已断开";
+  const t=$("#tbDot"); if(t)t.className="dot "+(on?"on":"off");
+}
+
+$$(".navbtn").forEach(b=>b.onclick=()=>{
+  $$(".navbtn").forEach(x=>x.classList.remove("on"));
+  $$(".panel").forEach(x=>x.classList.remove("on"));
+  b.classList.add("on"); $("#p-"+b.dataset.p).classList.add("on");
+  const label=b.querySelector(".t");
+  $("#tbTitle").textContent=label?label.textContent:"";
+  if(b.dataset.p==="home") loadHome();
+  if(b.dataset.p==="chat"){ unread[room]=0; syncNotice(); renderRooms(); }
+  if(b.dataset.p==="data") loadMonitor();
+  if(b.dataset.p==="inspect") inspectOpen();
+  if(b.dataset.p==="cfg") loadCfg();
+  if(b.dataset.p==="portal") loadPortal();
+  if(b.dataset.p==="voice") renderPeers();
+  if(b.dataset.p==="twin") twinOpen();
+  if(b.dataset.p==="alerts"){ alertUnread=0; alertBadgeSync(); loadAlerts(); }
+  if(b.dataset.p==="logs") queryLogs();
+});
+
+// ---------------- 总览首页 ----------------
+let homeBusy=false;
+function homeTick(){
+  const el=$("#tbClock");
+  if(el)el.textContent=new Date().toLocaleTimeString("zh-CN",{hour12:false});
+}
+setInterval(homeTick,1000); homeTick();
+
+async function loadHome(){
+  if(homeBusy)return;
+  homeBusy=true;
+  const box=$("#homeBody");
+  try{
+    const [st,rt,bt,ac]=await Promise.all([
+      fetch(api("/api/stations"),{cache:"no-store"}).then(r=>r.json()).catch(()=>null),
+      fetch(api("/api/realtime"),{cache:"no-store"}).then(r=>r.json()).catch(()=>null),
+      fetch(api("/api/battery"),{cache:"no-store"}).then(r=>r.json()).catch(()=>null),
+      fetch(api("/api/alerts/center?limit=200"),{cache:"no-store"}).then(r=>r.json()).catch(()=>null)
+    ]);
+    const stations=(st&&st.stations)||STATIONS;
+    const chatOn=new Set((st&&st.chat_online)||[]);
+    const voiceOn=new Set((st&&st.voice_online)||[]);
+    const d=rt&&rt.code===0?rt.data:null;
+    const sum=(d&&d["汇总"])||{};
+    const acs=(d&&d["空调"])||[];
+    const acOn=acs.filter(a=>(a["状态"]||"")!=="关机").length;
+    const temp=sum["平均温度"]!=null?sum["平均温度"]:(d?d["环境平均温度"]:null);
+    const sen=(d&&d["传感器"])||[];
+    const hum=(sen.find(x=>x["湿度"]!=null)||{})["湿度"];
+    const alerts=(ac&&ac.alerts)||[];
+    const total=ac&&ac.total!=null?ac.total:alerts.length;
+    const now=new Date();
+    const today=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
+    const todayAlerts=alerts.filter(a=>String(a.detected||"").slice(0,10)===today);
+    const bs=(bt&&bt.summary)||{};
+    const batCount=bt&&bt.total_battery_count!=null?bt.total_battery_count:(bs.battery_count||0);
+    $("#tbOnline").textContent=`台站 ${chatOn.size}/${stations.length}`;
+    $("#tbAlerts").textContent=`今日告警 ${todayAlerts.length}`;
+
+    const kpi=(ic,v,l)=>`<div class="kpi"><span class="kpi-ic">${ic}</span>
+      <div class="kpi-v">${v}</div><div class="kpi-l">${l}</div></div>`;
+    const alertRows=alerts.length?alerts.slice(0,6).map(a=>`
+      <div class="home-row" data-go="alerts" style="cursor:pointer">
+        <span class="t">${esc((a.ts||a.detected||"").slice(11,16)||"--:--")}</span>
+        <span class="s">${esc(a.station||"-")}</span>
+        <span class="x">${esc(a.description||a.type||"-")}</span>
+        ${a.status?`<span class="ao-tag">${esc(a.status)}</span>`:""}
+      </div>`).join(""):`<div class="home-empty">暂无告警</div>`;
+    const stationRows=stations.map(s=>`
+      <div class="home-row">
+        <span class="dot ${chatOn.has(s)?"on":"off"}"></span>
+        <span class="s" style="width:auto;color:var(--tx)">${esc(s)}</span>
+        <span class="x" style="color:var(--sub);font-size:12px">${chatOn.has(s)?"聊天在线":"离线"}${voiceOn.has(s)?" · 对讲中":""}</span>
+      </div>`).join("");
+    const quick=[["voice","🎙","实时对讲"],["xz","🤖","小智"],["twin","🛰","3D看板"],
+                 ["data","📊","环境监控"],["alerts","🚨","告警中心"]]
+      .map(([p,ic,t])=>`<button data-go="${p}"><span class="ic">${ic}</span>${t}</button>`).join("");
+
+    box.innerHTML=`
+      <div class="home-kpis">
+        ${kpi("🛰",`${chatOn.size}<small>/ ${stations.length}</small>`,"台站连接")}
+        ${kpi("🌡",temp!=null?`${Number(temp).toFixed(1)}<small>°C</small>`:"--",`平均温度${hum!=null?" · 湿度 "+hum+"%":""}`)}
+        ${kpi("❄️",`${acOn}<small>/ ${acs.length}</small>`,"空调运行")}
+        ${kpi("🚨",`${todayAlerts.length}<small>条</small>`,`今日告警 · 累计 ${total}`)}
+        ${kpi("🔋",`${batCount}<small>组</small>`,`电池 · 记录 ${bt&&bt.total_records!=null?bt.total_records:"-"}`)}
+      </div>
+      <div class="home-grid">
+        <div class="home-sec">
+          <div class="home-sec-hd">最新告警<span class="muted">点击进入告警中心</span></div>
+          <div class="home-list">${alertRows}</div>
+        </div>
+        <div class="home-sec">
+          <div class="home-sec-hd">台站状态<span class="muted">${voiceOn.size} 端在对讲</span></div>
+          <div class="home-list">${stationRows}</div>
+        </div>
+      </div>
+      <div class="quick">${quick}</div>`;
+    $$("#homeBody [data-go]").forEach(el=>el.onclick=()=>{
+      if(el.dataset.go==="xz"){ xzFloatShow(); return; }
+      const nb=[...$$(".navbtn")].find(x=>x.dataset.p===el.dataset.go);
+      if(nb)nb.click();
+    });
+    $("#homeTime").textContent="更新于 "+new Date().toLocaleTimeString("zh-CN",{hour12:false});
+  }catch(e){
+    box.innerHTML=`<div class="home-empty">总览数据加载失败：${esc(e.message||e)}</div>`;
+  }finally{ homeBusy=false; }
+}
+$("#btnHomeRefresh").onclick=loadHome;
+setInterval(()=>{ const h=$("#p-home"); if(h&&h.classList.contains("on"))loadHome(); },30000);
+
+// ---------------- 告警中心（5001 告警 + AI 建议 + 上级推送） ----------------
+let alertList=[], alertUnread=0, alertLoading=false, alertStatsCache=null, detState=null;
+
+function alertBadgeSync(){
+  const el=$("#alertBadge");
+  if(!el)return;
+  if(alertUnread>0){ el.textContent=alertUnread>99?"99+":alertUnread; el.style.display="flex"; }
+  else el.style.display="none";
+}
+
+function renderDetectBtn(){
+  const b=$("#btnDetect"); if(!b)return;
+  b.textContent=detState===null?"检测：--":`检测：${detState?"开":"关"}`;
+  b.disabled=!cfgIsAdmin();
+  b.style.color=detState===false?"#fca5a5":"";
+}
+async function loadDetection(){
+  try{
+    const d=await fetch(api("/api/alerts/detection"),{cache:"no-store"}).then(r=>r.json());
+    detState=!!d.status;
+  }catch(e){ detState=null; }
+  renderDetectBtn();
+}
+async function toggleDetection(){
+  if(!cfgIsAdmin())return toast("需要管理员登录");
+  const next=detState?"off":"on";
+  if(!confirm(next==="off"?"该开关直接控制 105：关闭后不会产生新告警，确认关闭？":"该开关直接控制 105：确认开启告警检测？"))return;
+  try{
+    await apiJson(`/api/alerts/detection/${next}`,{method:"POST"});
+    detState=next==="on"; renderDetectBtn();
+    toast(detState?"检测已开启":"检测已关闭");
+  }catch(e){ toast("操作失败："+e.message); }
+}
+$("#btnDetect").onclick=toggleDetection;
+
+async function loadAlerts(){
+  if(alertLoading)return;
+  alertLoading=true;
+  loadDetection();
+  const qs=new URLSearchParams({
+    station:$("#afStation").value, status:$("#afStatus").value,
+    q:$("#afQ").value.trim(), start:$("#afStart").value, end:$("#afEnd").value,
+    limit:"200"});
+  try{
+    const d=await apiJson("/api/alerts/center?"+qs);
+    alertList=d.alerts||[];
+    alertStatsCache=d.stats||null;
+    const s=d.stats||{};
+    $("#afSummary").textContent=`共 ${s.total!=null?s.total:alertList.length} 条 · 未确认 ${s.unconfirmed||0} · 今日 ${s.today||0}`;
+    renderAlerts();
+  }catch(e){ $("#aoList").innerHTML=`<span class="muted">加载失败：${esc(e.message)}</span>`; }
+  finally{ alertLoading=false; }
+}
+
+function renderAlerts(){
+  const box=$("#aoList");
+  if(!alertList.length){ box.innerHTML=`<span class="muted">暂无告警</span>`; return; }
+  box.innerHTML=alertList.map(a=>{
+    const cf=!!a.confirmed;
+    const sug=a.suggestion
+      ? `<div class="ao-sug"><span class="ai">AI 处置建议：</span>${esc(a.suggestion)}</div>`
+      : `<button class="btn ghost ao-sug-btn" data-sug="${a.id}">获取 AI 建议</button>`;
+    return `<div class="ao-row ${cf?"cfm":""}" data-aid="${a.id}" title="点击在 3D 看板中定位">
+      <div class="ao-head"><span class="ao-st">${esc(a.station||"未知台站")}</span>
+        <span class="ao-tag ${cf?"ok":""}">${cf?"已确认":"未确认"}</span>
+        <span class="ao-tag">${esc(a.status||"报警")}</span>
+        <span class="muted">${esc(a.type||"")}</span>
+        ${cf?"":`<button class="btn ghost ao-cf" data-cf="${a.id}">确认</button>`}
+        ${cfgIsAdmin()?`<button class="btn ghost ao-del" data-adel="${a.id}">删除</button>`:""}
+      </div>
+      <div class="ao-desc">${esc(a.description||a.reason||"")}</div>
+      ${a.source?`<div class="ao-time">来源：${esc(a.source)}</div>`:""}
+      <div class="ao-time">${esc(a.ts||a.detected||"")}${cf?` · 确认于 ${esc(a.confirmed)}`:""}</div>
+      ${sug}</div>`;
+  }).join("");
+  $$("#aoList [data-sug]").forEach(b=>b.onclick=()=>askSuggest(b));
+  $$("#aoList [data-cf]").forEach(b=>b.onclick=e=>{
+    e.stopPropagation(); confirmAlert(b.dataset.cf,b);
+  });
+  $$("#aoList [data-adel]").forEach(b=>b.onclick=e=>{
+    e.stopPropagation(); deleteAlert(b.dataset.adel,b);
+  });
+}
+
+async function deleteAlert(id,btn){
+  if(!cfgIsAdmin())return toast("需要管理员登录");
+  if(!confirm("删除这条告警？删除后不会再被轮询重新加入。"))return;
+  btn.disabled=true;
+  try{
+    await apiJson("/api/alerts/delete",{method:"POST",body:JSON.stringify({ids:[Number(id)]})});
+    toast("已删除");
+    await loadAlerts();
+  }catch(e){ toast("删除失败："+e.message); btn.disabled=false; }
+}
+
+async function confirmAlert(id,btn){
+  btn.disabled=true; btn.textContent="确认中…";
+  try{
+    await apiJson("/api/alerts/confirm",{method:"POST",body:JSON.stringify({ids:[Number(id)]})});
+    toast("已确认");
+    await loadAlerts();
+  }catch(e){ toast("确认失败："+e.message); btn.disabled=false; btn.textContent="确认"; }
+}
+
+async function confirmAllAlerts(){
+  const ids=alertList.filter(a=>!a.confirmed).map(a=>Number(a.id));
+  if(!ids.length)return toast("没有未确认的告警");
+  const btn=$("#btnAfAllConfirm"); btn.disabled=true;
+  try{
+    await apiJson("/api/alerts/confirm",{method:"POST",body:JSON.stringify({ids})});
+    toast(`已确认 ${ids.length} 条告警`);
+    await loadAlerts();
+  }catch(e){ toast("确认失败："+e.message); }
+  btn.disabled=false;
+}
+
+async function askSuggest(btn){
+  const id=btn.dataset.sug;
+  btn.disabled=true; btn.textContent="AI 分析中…";
+  try{
+    const d=await apiJson("/api/alerts/suggest?aid="+encodeURIComponent(id),{method:"POST"});
+    const rec=alertList.find(a=>String(a.id)===String(id));
+    if(rec)rec.suggestion=d.suggestion||"";
+    renderAlerts();
+  }catch(e){ toast("获取建议失败："+e.message); btn.disabled=false; btn.textContent="重新获取建议"; }
+}
+
+// ---------------- 小智语音（iframe 内嵌，首次点开才加载） ----------------
+function xzDeviceId(){
+  let id=localStorage.getItem("xiaozhi_device_id");
+  if(!id){
+    const hex=()=>Math.floor(Math.random()*256).toString(16).padStart(2,"0").toUpperCase();
+    id="VW:"+[hex(),hex(),hex(),hex(),hex(),hex()].join(":");
+    localStorage.setItem("xiaozhi_device_id",id);
+  }
+  return id;
+}
+function xzRenderFilter(selected){
+  selected=selected||[];
+  const all=!selected.length;
+  $("#xzAll").checked=all;
+  $("#xzStations").innerHTML=STATIONS.map(s=>{
+    const on=all||selected.includes(s);
+    return `<label><input type="checkbox" class="xz-st" value="${s}" ${on?"checked":""} ${all?"disabled":""}> ${s}</label>`;
+  }).join("");
+  $("#xzAll").onchange=()=>{
+    const on=$("#xzAll").checked;
+    $$(".xz-st").forEach(cb=>{ cb.disabled=on; cb.checked=on; });
+  };
+  $$(".xz-st").forEach(cb=>cb.onchange=()=>{
+    $("#xzAll").checked=$$(".xz-st").every(x=>x.checked);
+  });
+}
+async function xzLoadFilter(){
+  try{
+    const did=xzDeviceId();
+    const d=await fetch(api("/api/device/stations?device_id="+encodeURIComponent(did)),
+      {cache:"no-store"}).then(r=>r.json());
+    xzRenderFilter(d.stations||[]);
+  }catch(e){ xzRenderFilter([]); }
+}
+const XZ_CLOSED="xz_float_closed";
+let xzFilterLoaded=false;
+function xzFloatShow(){
+  const w=$("#xzFloat"), f=$("#xzFrame"), fab=$("#xzFab");
+  w.classList.remove("hidden"); fab.classList.add("hidden"); fab.classList.remove("off");
+  if(window.xzApplySavedPos)window.xzApplySavedPos();
+  $("#xzFabLabel").textContent="小智";
+  localStorage.setItem(XZ_CLOSED,"0");
+  const src=f.getAttribute("src");
+  if(!src||src==="about:blank"){
+    // App 内用本地页面（localhost 属安全上下文，麦克风可用），接口/WS 由 server 参数指回 145
+    const page=NATIVE?"xiaozhi.html":"xiaozhi";
+    f.src=`${page}?embed=1&server=${encodeURIComponent(SERVER)}`;
+  }
+  if(!xzFilterLoaded){ xzFilterLoaded=true; xzLoadFilter(); }
+}
+function xzFloatMin(){
+  $("#xzFloat").classList.add("hidden");
+  const fab=$("#xzFab"); fab.classList.remove("hidden","off");
+  $("#xzFabLabel").textContent="小智";
+  localStorage.setItem(XZ_CLOSED,"0");
+}
+function xzFloatClose(){
+  $("#xzFloat").classList.add("hidden");
+  const fab=$("#xzFab"); fab.classList.remove("hidden"); fab.classList.add("off");
+  $("#xzFabLabel").textContent="小智已关闭";
+  const f=$("#xzFrame"); if(f)f.src="about:blank";
+  localStorage.setItem(XZ_CLOSED,"1");
+}
+$("#xzFab").onclick=xzFloatShow;
+$("#xzMin").onclick=xzFloatMin;
+$("#xzClose").onclick=xzFloatClose;
+$("#xzFilterBtn").onclick=()=>$("#xzFilter").classList.toggle("hidden");
+
+// 右下角缩放 + 记忆尺寸
+(function(){
+  const w=$("#xzFloat"), rz=$("#xzResize"), head=w.querySelector(".xz-fhead");
+  const SIZE_KEY="xz_float_size_v2", POS_KEY="xz_float_pos_v1";
+  const bounds=()=>{
+    const maxW=Math.max(240,innerWidth-24), maxH=Math.max(260,innerHeight-104);
+    return {maxW,maxH,minW:Math.min(260,maxW),minH:Math.min(320,maxH)};
+  };
+  const clampPos=(left,top)=>{
+    const maxL=Math.max(0,innerWidth-w.offsetWidth);
+    const maxT=Math.max(0,innerHeight-w.offsetHeight);
+    return {left:Math.round(Math.min(Math.max(0,left),maxL)),
+            top:Math.round(Math.min(Math.max(0,top),maxT))};
+  };
+  const applyPos=p=>{
+    const q=clampPos(p.left,p.top);
+    w.style.left=q.left+"px"; w.style.top=q.top+"px";
+    w.style.right="auto"; w.style.bottom="auto";
+    return q;
+  };
+  const savedPos=()=>{ try{ return JSON.parse(localStorage.getItem(POS_KEY)||"null"); }catch(e){ return null; } };
+  const applySavedPos=()=>{
+    if(w.classList.contains("hidden"))return;
+    const p=savedPos();
+    if(p&&typeof p.left==="number")applyPos(p);
+  };
+  window.xzApplySavedPos=applySavedPos;
+
+  try{
+    const s=JSON.parse(localStorage.getItem(SIZE_KEY)||"null");
+    if(s&&s.w>=260&&s.h>=320){ const b=bounds();
+      w.style.width=Math.min(s.w,b.maxW)+"px"; w.style.height=Math.min(s.h,b.maxH)+"px"; }
+  }catch(e){}
+
+  /* 拖拽标题栏移动 */
+  head.addEventListener("pointerdown",e=>{
+    if(e.target.closest("button,input,label"))return;
+    e.preventDefault();
+    head.setPointerCapture(e.pointerId);
+    w.classList.add("dragging");
+    const r=w.getBoundingClientRect();
+    const offX=e.clientX-r.left, offY=e.clientY-r.top;
+    let pos=applyPos({left:r.left,top:r.top});
+    const mv=ev=>{ pos=applyPos({left:ev.clientX-offX, top:ev.clientY-offY}); };
+    const up=()=>{
+      head.removeEventListener("pointermove",mv);
+      head.removeEventListener("pointerup",up);
+      head.removeEventListener("pointercancel",up);
+      w.classList.remove("dragging");
+      localStorage.setItem(POS_KEY,JSON.stringify(pos));
+    };
+    head.addEventListener("pointermove",mv);
+    head.addEventListener("pointerup",up);
+    head.addEventListener("pointercancel",up);
+  });
+
+  /* 右下角缩放 */
+  rz.addEventListener("pointerdown",e=>{
+    e.preventDefault(); rz.setPointerCapture(e.pointerId); w.classList.add("resizing");
+    const sx=e.clientX, sy=e.clientY, sw=w.offsetWidth, sh=w.offsetHeight, b=bounds();
+    const mv=ev=>{
+      w.style.width=Math.min(Math.max(sw+ev.clientX-sx,b.minW),b.maxW)+"px";
+      w.style.height=Math.min(Math.max(sh+ev.clientY-sy,b.minH),b.maxH)+"px";
+      const p=savedPos();
+      if(p&&typeof p.left==="number")applyPos(p);
+    };
+    const up=()=>{
+      rz.removeEventListener("pointermove",mv); rz.removeEventListener("pointerup",up);
+      rz.removeEventListener("pointercancel",up); w.classList.remove("resizing");
+      localStorage.setItem(SIZE_KEY,JSON.stringify({w:w.offsetWidth,h:w.offsetHeight}));
+      const p=savedPos();
+      if(p&&typeof p.left==="number")localStorage.setItem(POS_KEY,JSON.stringify(applyPos(p)));
+    };
+    rz.addEventListener("pointermove",mv); rz.addEventListener("pointerup",up);
+    rz.addEventListener("pointercancel",up);
+  });
+
+  addEventListener("resize",()=>{ if(!w.classList.contains("hidden"))applySavedPos(); });
+})();
+
+// 同步 iframe 内连接状态
+setInterval(()=>{
+  const f=$("#xzFrame"), src=f.getAttribute("src");
+  if(!src||src==="about:blank")return;
+  try{
+    const d=f.contentDocument&&f.contentDocument.getElementById("connDot");
+    const on=!!(d&&d.classList.contains("online"));
+    $("#xzFabDot").classList.toggle("online",on);
+    $("#xzHeadDot").classList.toggle("online",on);
+  }catch(e){}
+},2000);
+$("#btnXzSave").onclick=async()=>{
+  const did=xzDeviceId();
+  const stations=$("#xzAll").checked?[]:$$(".xz-st").filter(x=>x.checked).map(x=>x.value);
+  const btn=$("#btnXzSave"); btn.disabled=true;
+  try{
+    await apiJson("/api/device/stations",{method:"POST",
+      body:JSON.stringify({device_id:did,stations})});
+    toast(stations.length?`台站过滤已保存：${stations.join("、")}`:"台站过滤已保存：全部台站");
+    xzRenderFilter(stations);
+  }catch(e){ toast("保存失败："+e.message); }
+  btn.disabled=false;
+};
+
+// ---------------- 仪表巡检（自建页面，数据来自 11.69） ----------------
+const INSPECT_PATH="/inspect";
+let inspectLoaded=false;
+function inspectOpen(){
+  if(!inspectLoaded){
+    inspectLoaded=true;
+    $("#inspectFrame").src=api(INSPECT_PATH);
+  }
+  inspectRefresh();
+}
+async function inspectRefresh(){
+  try{
+    const [st,q]=await Promise.all([
+      fetch(api("/api/inspect/status"),{cache:"no-store"}).then(r=>r.json()),
+      fetch(api("/api/inspect/pending_queue"),{cache:"no-store"}).then(r=>r.json())
+    ]);
+    const s=[st.is_running?"● 运行中":"● 已停止",
+      st.schedule_enabled?(st.schedule_message||"按时段"):"",
+      st.current_camera?("相机 "+st.current_camera):""].filter(Boolean).join(" · ");
+    $("#inspectState").textContent=s||"系统不可达";
+    const n=Array.isArray(q.queue)?q.queue.length:0;
+    $("#inspectQueue").textContent=n?("待巡检 "+n+" 项"):"队列空闲";
+  }catch(e){
+    $("#inspectState").textContent="系统不可达";
+    $("#inspectQueue").textContent="";
+  }
+}
+$("#inspectReload").onclick=()=>{
+  inspectLoaded=true;
+  $("#inspectFrame").src=api(INSPECT_PATH)+"?t="+Date.now();
+  inspectRefresh();
+};
+$("#inspectNew").onclick=()=>window.open(api(INSPECT_PATH),"_blank");
+setInterval(()=>{const p=$("#p-inspect");if(p&&p.classList.contains("on"))inspectRefresh();},15000);
+
+// ---------------- 3D 看板（iframe 内嵌 + 联动） ----------------
+let twinReady=false, twinPending=[], twinFocus=null;
+const twinSlim=a=>({id:a.id,station:a.station,source:a.source,type:a.type,
+  status:a.status,description:a.description,ts:a.ts});
+function twinOrigin(){
+  try{ return new URL(SERVER||location.href).origin; }catch(e){ return location.origin; }
+}
+function twinSend(msg){
+  const f=$("#twinFrame");
+  if(f&&f.contentWindow) f.contentWindow.postMessage(msg, twinOrigin());
+}
+function twinOpen(){
+  const allowed = me === "宁波中波台";
+  $("#twinEmpty").classList.toggle("show", !allowed);
+  $("#twinFrame").style.display = allowed ? "block" : "none";
+  if(!allowed) return;
+  const f=$("#twinFrame");
+  if(!f.src) f.src=api("/twin?embed=1");
+  if(!twinReady) return;
+  twinSend({type:"station", station:me});
+  if(twinPending.length){ twinSend({type:"alerts", alerts:twinPending}); twinPending=[]; }
+  if(twinFocus){ twinSend({type:"focus-alert", alert:twinFocus}); twinFocus=null; }
+}
+function twinAlerts(alerts){
+  if(!alerts||!alerts.length)return;
+  const list=alerts.map(twinSlim);
+  if($("#twinFrame").src&&twinReady) twinSend({type:"alerts", alerts:list});
+  else twinPending=twinPending.concat(list).slice(-20);
+}
+function twinLocate(a){
+  twinFocus=twinSlim(a);
+  const b=[...$$(".navbtn")].find(x=>x.dataset.p==="twin");
+  if(b) b.click(); else twinOpen();
+}
+addEventListener("message", e=>{
+  if(e.origin!==twinOrigin()) return;
+  if((e.data||{}).type==="twin-ready"){ twinReady=true; twinOpen(); }
+});
+$("#aoList").addEventListener("click", e=>{
+  if(e.target.closest("[data-sug]")||e.target.closest("[data-cf]")||e.target.closest("[data-adel]")) return;
+  const row=e.target.closest(".ao-row"); if(!row) return;
+  const a=alertList.find(x=>String(x.id)===String(row.dataset.aid));
+  if(a) twinLocate(a);
+});
+
+function alertNotify(alerts){
+  alerts.forEach(a=>{
+    const line=`${a.station||"未知台站"} · ${a.description||a.type||"告警"}`;
+    if(noticeOn){ beep(); try{ navigator.vibrate&&navigator.vibrate([80,60,80]); }catch(e){} }
+    if(noticeOn&&"Notification" in window&&Notification.permission==="granted"){
+      try{
+        const n=new Notification("🚨 新告警",{body:line,tag:"sl-alert-"+a.id});
+        n.onclick=()=>{ window.focus(); n.close();
+          const nb=[...$$(".navbtn")].find(b=>b.dataset.p==="alerts"); if(nb)nb.click(); };
+      }catch(e){}
+    }
+  });
+}
+
+const ALERT_POP_MAX = 4;
+const ALERT_POP_MS = 12000;
+
+function closeAlertPop(card){
+  if(!card)return;
+  clearTimeout(card._t);
+  card.classList.add("out");
+  setTimeout(()=>card.remove(),180);
+}
+
+function openAlertsPanel(){
+  const nb=[...$$(".navbtn")].find(b=>b.dataset.p==="alerts");
+  if(nb)nb.click();
+}
+
+function showAlertPopups(alerts){
+  if(!noticeOn)return;
+  const box=$("#alertPopups");
+  if(!box)return;
+  alerts.slice(0,ALERT_POP_MAX).forEach(a=>{
+    const card=document.createElement("div");
+    card.className="ap-card";
+    const type=[a.type,a.status].filter(Boolean).join(" · ")||"告警";
+    const t=String(a.detected||a.ts||"");
+    card.innerHTML=`
+      <div class="ap-hd"><b>🚨 新告警</b><span class="st">${esc(a.station||"未知台站")}</span>
+        <button class="x" title="关闭">×</button></div>
+      <div class="ap-type">${esc(type)}</div>
+      <div class="ap-desc">${esc(a.description||"")}</div>
+      <div class="ap-ft"><button class="btn ap-go">查看告警中心</button>
+        <span class="ap-time">${esc(t.slice(11,19)||t.slice(5,16))}</span></div>`;
+    card.querySelector(".x").onclick=()=>closeAlertPop(card);
+    card.querySelector(".ap-go").onclick=()=>{ closeAlertPop(card); openAlertsPanel(); };
+    box.appendChild(card);
+    while(box.children.length>ALERT_POP_MAX)box.firstElementChild.remove();
+    card._t=setTimeout(()=>closeAlertPop(card),ALERT_POP_MS);
+    card.onmouseenter=()=>clearTimeout(card._t);
+    card.onmouseleave=()=>{ card._t=setTimeout(()=>closeAlertPop(card),4000); };
+  });
+}
+
+function onAlertPush(alerts){
+  if(!alerts||!alerts.length)return;
+  alertNotify(alerts);
+  showAlertPopups(alerts);
+  twinAlerts(alerts);
+  alertList=alerts.concat(alertList).slice(0,200);
+  const filtering=$("#afStation").value||$("#afStatus").value||$("#afQ").value.trim();
+  if(filtering){ loadAlerts(); }
+  else if($("#p-alerts").classList.contains("on")){ renderAlerts(); alertUnread=0; alertBadgeSync(); }
+  else{ alertUnread+=alerts.length; alertBadgeSync(); }
+}
+
+$("#btnAfQuery").onclick=loadAlerts;
+$("#afQ").onkeydown=e=>{ if(e.key==="Enter")loadAlerts(); };
+$("#afStation").onchange=loadAlerts;
+$("#afStatus").onchange=loadAlerts;
+$("#afStart").onchange=loadAlerts;
+$("#afEnd").onchange=loadAlerts;
+$("#btnAfAllConfirm").onclick=confirmAllAlerts;
+
+// ---------------- 聊天 ----------------
+const WIDE=matchMedia("(min-width:900px)");
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function msgsOf(r){
+  // 服务端历史会把广播消息也存进各台站房间，这里按归属过滤，避免串台
+  return (msgStore[r]||[]).filter(m=>m.type!=="msg"||(m.to==="广播")===(r==="广播"));
+}
+function lastLine(r){
+  const list=msgsOf(r);
+  for(let i=list.length-1;i>=0;i--){const m=list[i];if(m.type!=="sys")return (m.from===me?"我":m.from)+"："+m.text}
+  return "";
+}
+function renderRooms(){
+  const rooms=["广播",...STATIONS.filter(s=>s!==me)];
+  if(me!==ADMIN_ID)rooms.push(ADMIN_ID);   // 台站用户可主动联系管理员
+  const wide=WIDE.matches;
+  $("#rooms").innerHTML=rooms.map(r=>{
+    const n=unread[r]||0;
+    return `<button class="rtab ${r===room?"on":""}" data-r="${r}">${r}${
+      n?`<span class="badge">${n>99?"99+":n}</span>`:""}${
+      wide?`<span class="rt-sub">${esc(lastLine(r)||"暂无消息")}</span>`:""}</button>`;
+  }).join("");
+  $$("#rooms .rtab").forEach(b=>b.onclick=()=>{room=b.dataset.r;unread[room]=0;syncNotice();renderRooms();renderMsgs()});
+}
+WIDE.addEventListener("change",renderRooms);
+function pushMsg(m){
+  // 广播只属于「广播」会话；私聊在收发双方两个会话里各存一份
+  const rooms=m.to==="广播"?["广播"]:[m.to,m.from];
+  rooms.forEach(r=>(msgStore[r]=msgStore[r]||[]).push(m));
+  if(rooms.includes(room)) renderMsgs();
+  // 提醒：只处理别人发来的消息，且当前没在看着它
+  if(m.type==="msg"&&m.from!==me){
+    const r=m.to==="广播"?"广播":m.from;
+    const watching=isWatching(r);
+    if(watching)markRoomRead(r);
+    if(!watching){
+      unread[r]=(unread[r]||0)+1;
+      beep();
+      if(m.to!=="广播"){ try{ navigator.vibrate&&navigator.vibrate([60,50,60]); }catch(e){} }
+      desktopNotify(m.from,m.text);
+      syncNotice();
+    }
+  }
+  renderRooms();
+}
+function isWatching(r){
+  return !document.hidden&&document.hasFocus()&&room===r&&$("#p-chat").classList.contains("on");
+}
+function markRoomRead(r){
+  if(!chatWs||chatWs.readyState!==1)return;
+  const list=(msgStore[r]||[]).filter(m=>m.type==="msg"&&m.id&&m.from!==me&&!(m.readBy||[]).includes(me));
+  if(!list.length)return;
+  chatWs.send(JSON.stringify({type:"read",ids:list.map(m=>m.id)}));
+  // 本地立即记账，避免每次重绘都重复上报、服务端反复回推导致卡屏
+  list.forEach(m=>{ m.readBy=m.readBy||[]; m.readBy.push(me); });
+}
+function readLabel(m){
+  if(m.from!==me||m.type!=="msg")return "";
+  const rb=m.readBy||[];
+  if(m.to==="广播"){
+    const others=STATIONS.filter(s=>s!==me);
+    const n=others.filter(s=>rb.includes(s)).length;
+    return n?` <span class="rd">已读 ${n}/${others.length}</span>`:` <span class="rd off">未读</span>`;
+  }
+  return rb.includes(m.to)?` <span class="rd">已读</span>`:` <span class="rd off">未读</span>`;
+}
+function renderMsgs(){
+  $("#msgs").innerHTML=msgsOf(room).map(m=>m.type==="sys"
+    ?`<div class="m sys"><div class="bub">${m.text}</div></div>`
+    :`<div class="m ${m.from===me?"me":""}">${avHTML(m.from)}<div class="body"><div class="meta">${m.from}${m.to==="广播"?" → 广播":""} · ${m.time}${readLabel(m)}</div><div class="bub">${m.text}</div></div></div>`
+  ).join("");
+  $("#msgs").scrollTop=1e9;
+  if(isWatching(room))markRoomRead(room);
+}
+function onChat(m){
+  if(m.type==="stations")return;
+  if(m.type==="alert"){ onAlertPush(m.alerts||[]); return; }
+  if(m.type==="history"){msgStore[m.room]=m.messages;if(m.room===room)renderMsgs();if(WIDE.matches)renderRooms();return}
+  if(m.type==="read"){
+    const ids=new Set(m.ids||[]);
+    let changed=false;
+    Object.values(msgStore).forEach(list=>list.forEach(x=>{
+      if(x.id&&ids.has(x.id)){ x.readBy=x.readBy||[]; if(m.by&&!x.readBy.includes(m.by)){x.readBy.push(m.by);changed=true;} }
+    }));
+    if(changed)renderMsgs();
+    return;
+  }
+  pushMsg(m);
+}
+function sendChat(){
+  const t=$("#chatInput").value.trim();
+  if(!t||!chatWs||chatWs.readyState!==1)return;
+  chatWs.send(JSON.stringify({type:"msg",to:room,text:t}));
+  $("#chatInput").value="";
+}
+$("#btnSend").onclick=sendChat;
+$("#chatInput").onkeydown=e=>{if(e.key==="Enter")sendChat()};
+
+// ---------------- 实时对讲（WebRTC 多方，接通即说） ----------------
+let localStream=null, rawMicStream=null, voiceCtx=null, voiceChain=null;
+let inRoom=false, joining=false, selfMuted=false;
+let callTarget="", invitedFrom="", playHinted=false;
+const voicePeers=new Map();      // 台站名 -> {pc, queue:[], audio}
+const roomMembers=new Set();
+
+// 麦克风约束：显式打开回声消除/降噪/自动增益，单声道 48k，低延迟
+const MIC_CONSTRAINTS={
+  echoCancellation:{ideal:true},
+  noiseSuppression:{ideal:true},
+  autoGainControl:{ideal:true},
+  channelCount:{ideal:1},
+  sampleRate:{ideal:48000},
+  latency:{ideal:0.01},
+  // Chromium/WebView 的非标准开关，不支持的浏览器会忽略
+  googEchoCancellation:true,
+  googNoiseSuppression:true,
+  googAutoGainControl:true,
+  googHighpassFilter:true
+};
+
+function getVoiceCtx(){
+  if(!voiceCtx){
+    try{ voiceCtx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ voiceCtx=null; }
+  }
+  return voiceCtx;
+}
+// 首次点击/按键时解锁音频上下文（被叫自动接通也要能出声）
+function unlockVoiceCtx(){
+  const ctx=getVoiceCtx();
+  if(ctx&&ctx.state==="suspended")ctx.resume().catch(()=>{});
+}
+["pointerdown","keydown"].forEach(ev=>document.addEventListener(ev,unlockVoiceCtx,{passive:true}));
+
+// 本地降噪参数（按现场底噪可调）
+const VOICE_HPF_HZ=60;           // 高通截止：去掉低频轰鸣（人声基频一般 85Hz 以上）
+const GATE_OPEN_DB=-46;          // 高于此电平开门
+const GATE_CLOSE_DB=-56;         // 低于此电平且超时关门（滞回，避免抖动）
+const GATE_HOLD_MS=260;          // 关门前的保持时间
+const GATE_FLOOR=0.08;           // 关门衰减：约 -22dB，保留一点环境音
+const GATE_ATTACK_TAU=0.008;     // 开门时间常数
+const GATE_RELEASE_TAU=0.12;     // 关门时间常数
+
+// 噪声门滞回判定（纯函数，便于单测）
+// 返回新的开门状态、是否发生切换、以及最近一次有效语音时间
+function gateStep(open,lastLoud,db,now){
+  if(db>=GATE_OPEN_DB){
+    return {open:true,toggle:!open,lastLoud:now};
+  }
+  if(open&&now-lastLoud>GATE_HOLD_MS&&db<GATE_CLOSE_DB){
+    return {open:false,toggle:true,lastLoud:lastLoud};
+  }
+  return {open:open,toggle:false,lastLoud:lastLoud};
+}
+
+// 本地降噪链：高通 60Hz 去低频轰鸣 + 噪声门压底噪 + 轻压缩拉平音量
+// 返回 null 表示音频上下文不可用，调用方回退到原始麦克风流
+async function buildNoiseSuppressedStream(raw){
+  const ctx=getVoiceCtx();
+  if(!ctx)return null;
+  if(ctx.state!=="running"){
+    try{
+      await Promise.race([ctx.resume(),new Promise(r=>setTimeout(r,150))]);
+    }catch(e){}
+  }
+  if(ctx.state!=="running")return null;
+  try{
+    const src=ctx.createMediaStreamSource(raw);
+    const hp=ctx.createBiquadFilter();
+    hp.type="highpass"; hp.frequency.value=VOICE_HPF_HZ; hp.Q.value=0.7;
+    const gate=ctx.createGain();
+    gate.gain.value=1;
+    const comp=ctx.createDynamicsCompressor();
+    comp.threshold.value=-30; comp.knee.value=20; comp.ratio.value=2.5;
+    comp.attack.value=0.008; comp.release.value=0.25;
+    const dest=ctx.createMediaStreamDestination();
+    src.connect(hp); hp.connect(gate); gate.connect(comp); comp.connect(dest);
+
+    // 噪声门：用高通后的信号做电平检测，40ms 一次，带滞回与保持
+    const analyser=ctx.createAnalyser();
+    analyser.fftSize=1024;
+    analyser.smoothingTimeConstant=0.5;
+    hp.connect(analyser);
+    let timer=null;
+    if(typeof analyser.getFloatTimeDomainData==="function"){
+      const buf=new Float32Array(analyser.fftSize);
+      let open=true, lastLoud=performance.now();
+      const setGain=(v,tau)=>{
+        const t=ctx.currentTime;
+        try{ gate.gain.cancelScheduledValues(t); gate.gain.setTargetAtTime(v,t,tau); }
+        catch(e){ gate.gain.value=v; }
+      };
+      timer=setInterval(()=>{
+        try{ analyser.getFloatTimeDomainData(buf); }catch(e){ return; }
+        let sum=0;
+        for(let i=0;i<buf.length;i++)sum+=buf[i]*buf[i];
+        const db=20*Math.log10(Math.sqrt(sum/buf.length)+1e-8);
+        const r=gateStep(open,lastLoud,db,performance.now());
+        open=r.open; lastLoud=r.lastLoud;
+        if(r.toggle)setGain(open?1:GATE_FLOOR,open?GATE_ATTACK_TAU:GATE_RELEASE_TAU);
+      },40);
+    }
+
+    voiceChain={src,hp,gate,comp,analyser,dest,timer};
+    return dest.stream;
+  }catch(e){
+    console.warn("voice enhance failed:",e);
+    return null;
+  }
+}
+
+// 释放降噪链（停计时器 + 断开节点）
+function teardownVoiceChain(){
+  if(!voiceChain)return;
+  if(voiceChain.timer)clearInterval(voiceChain.timer);
+  try{
+    ["src","hp","gate","comp","analyser"].forEach(k=>{
+      const n=voiceChain[k];
+      if(n&&n.disconnect)n.disconnect();
+    });
+  }catch(e){}
+  voiceChain=null;
+}
+
+// 调整 Opus 参数：单声道、32kbps、带内 FEC，弱网下更清楚
+function tuneVoiceSdp(sdp){
+  if(!sdp)return sdp;
+  const m=/a=rtpmap:(\d+) opus\/48000\/2/.exec(sdp);
+  if(!m)return sdp;
+  const pt=m[1];
+  const params=["stereo=0","sprop-stereo=0","maxaveragebitrate=32000","useinbandfec=1"];
+  const line=new RegExp("a=fmtp:"+pt+" ([^\\r\\n]*)");
+  if(line.test(sdp)){
+    return sdp.replace(line,cur=>{
+      const extra=params.filter(p=>{
+        const key=p.split("=")[0];
+        return !new RegExp("(^|[;\\s])"+key+"=").test(cur);
+      }).join(";");
+      return extra?cur+";"+extra:cur;
+    });
+  }
+  return sdp.replace("a=rtpmap:"+pt+" opus/48000/2","a=rtpmap:"+pt+" opus/48000/2\r\na=fmtp:"+pt+" "+params.join(";"));
+}
+
+function vSend(d){if(voiceWs&&voiceWs.readyState===1)voiceWs.send(JSON.stringify(d))}
+
+function voiceState(){
+  const n=roomMembers.size;
+  const btn=$("#btnVoiceJoin");
+  if(btn){ btn.textContent=inRoom?"结束对讲":"加入对讲"; btn.classList.toggle("ghost",inRoom); }
+  const hint=$("#voiceHint");
+  if(hint)hint.textContent=inRoom
+    ?`通话中 · ${n} 人在线${selfMuted?" · 已静音":""}`
+    :"点台站「呼叫」直接接通，无需接听；其他台站可随时加入";
+  if(inRoom&&!callTarget)$("#callSt").textContent=`已接通 ${n} 人 · 麦克风${selfMuted?"已静音":"正常"}`;
+}
+
+function renderCallPeople(){
+  const box=$("#callPeople"); if(!box)return;
+  const names=[...roomMembers];
+  if(inRoom&&!names.includes(me))names.unshift(me);
+  box.innerHTML=names.map(s=>`<div class="call-person">
+      <div class="av" style="background:${avColor(s)}">${esc(s.slice(0,2))}</div>
+      <div>${esc(s===me?s+"（我）":s)}</div></div>`).join("");
+}
+
+function renderPeers(){
+  const list=STATIONS.filter(s=>s!==me);
+  if(me!==ADMIN_ID)list.push(ADMIN_ID);    // 台站用户可与管理员对讲
+  $("#peers").innerHTML=list.map(s=>{
+    const on=voiceOnline.has(s), inside=roomMembers.has(s);
+    const act=inside
+      ? `<button class="btn ghost" disabled>通话中</button>`
+      : `<button class="btn" ${on?"":"disabled"} onclick="callStation('${s}')">呼叫</button>`;
+    return `<div class="peer">${avHTML(s)}<div class="nm">${esc(s)}</div>
+      <div class="stt"><span class="dot ${on?"on":"off"}"></span>${on?"在线":"离线"}${inside?" · 通话中":""}</div>
+      ${act}</div>`;
+  }).join("");
+  voiceState();
+}
+
+async function ensureMic(){
+  if(localStream&&localStream.getAudioTracks().some(t=>t.readyState==="live"))return localStream;
+  if(rawMicStream){ try{rawMicStream.getTracks().forEach(t=>t.stop())}catch(e){} rawMicStream=null; }
+  teardownVoiceChain();
+  rawMicStream=await navigator.mediaDevices.getUserMedia({audio:MIC_CONSTRAINTS,video:false});
+  localStream=rawMicStream;
+  const enhanced=await buildNoiseSuppressedStream(rawMicStream);
+  if(enhanced&&enhanced.getAudioTracks().length)localStream=enhanced;
+  selfMuted=false;
+  const t=localStream.getAudioTracks()[0]; if(t)t.enabled=true;
+  $("#btnMute").textContent="🎙"; $("#btnMute").title="静音";
+  return localStream;
+}
+
+function makePeer(name){
+  const pc=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
+  if(localStream)localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));
+  const audio=document.createElement("audio");
+  audio.autoplay=true; audio.playsInline=true; audio.style.display="none";
+  $("#remoteAudios").appendChild(audio);
+  const rec={pc,queue:[],audio};
+  voicePeers.set(name,rec);
+  pc.ontrack=e=>{
+    audio.srcObject=e.streams[0];
+    audio.play().catch(()=>{
+      if(!playHinted){ playHinted=true; toast("浏览器拦截了自动播放，点一下页面即可听到对方声音"); }
+      const resume=()=>{ audio.play().catch(()=>{}); document.removeEventListener("click",resume); };
+      document.addEventListener("click",resume);
+    });
+  };
+  pc.onicecandidate=e=>{if(e.candidate)vSend({action:"ice",to:name,candidate:e.candidate})};
+  pc.onconnectionstatechange=()=>{
+    if(["failed","closed"].includes(pc.connectionState)){ dropPeer(name); }
+    else if(pc.connectionState==="disconnected"){
+      setTimeout(()=>{
+        if(voicePeers.get(name)===rec&&["disconnected","failed"].includes(rec.pc.connectionState))dropPeer(name);
+      },5000);
+    }
+  };
+  return rec;
+}
+
+function dropPeer(name){
+  const p=voicePeers.get(name); if(!p)return;
+  voicePeers.delete(name);
+  try{p.pc.close()}catch(e){}
+  try{p.audio.srcObject=null;p.audio.remove()}catch(e){}
+  renderCallPeople(); voiceState();
+}
+
+async function offerTo(name){
+  if(name===me||voicePeers.has(name))return;
+  const p=makePeer(name);
+  const offer=await p.pc.createOffer();
+  offer.sdp=tuneVoiceSdp(offer.sdp);
+  await p.pc.setLocalDescription(offer);
+  vSend({action:"offer",to:name,sdp:offer});
+}
+
+window.joinVoice=async()=>{
+  if(inRoom){ leaveVoice(true); return; }
+  if(joining)return;
+  joining=true;
+  try{ await ensureMic(); }
+  catch(e){ joining=false; toast("无法获取麦克风权限"); return; }
+  callTarget="";
+  $("#callOverlay").classList.add("show");
+  $("#callSt").textContent="正在接入对讲…";
+  renderCallPeople();
+  vSend({action:"join"});
+  setTimeout(()=>{
+    if(joining){ joining=false; leaveVoice(false); toast("对讲接入超时，请重试"); }
+  },8000);
+};
+
+// 实时呼叫：发起方点「呼叫」，接收方自动接通（无振铃、无接听）
+window.callStation=async name=>{
+  if(joining)return;
+  if(!inRoom){
+    joining=true;
+    try{ await ensureMic(); }
+    catch(e){ joining=false; toast("无法获取麦克风权限"); return; }
+    callTarget=name;
+    $("#callOverlay").classList.add("show");
+    $("#callSt").textContent=`正在接通 ${name}…`;
+    renderCallPeople();
+    setTimeout(()=>{
+      if(joining){ joining=false; leaveVoice(false); toast("对方未接通，请重试"); }
+    },8000);
+  }
+  vSend({action:"call",to:name});
+  if(inRoom)toast(`已邀请 ${name} 加入通话`);
+  setTimeout(()=>{
+    if(inRoom&&callTarget===name&&!voicePeers.has(name)){
+      callTarget=""; voiceState(); toast(`${name} 未接通`);
+    }
+  },10000);
+};
+
+// 呼叫提示音（145 本地播报，不经过小智；播完再接通）
+function callAnnounceKey(name){
+  return {"宁波中波台":"nb","712台":"s712","宁海台":"nh","象山台":"xs","管理员":"admin"}[name]||"call";
+}
+function preloadCallAnnounce(){
+  ["nb","s712","nh","xs","admin","call"].forEach(k=>{
+    const a=new Audio(); a.preload="auto"; a.src=SERVER+"/static/announce/"+k+".wav";
+  });
+}
+function playCallAnnounce(from){
+  return new Promise(resolve=>{
+    const started=Date.now();
+    let done=false;
+    const finish=()=>{
+      if(done)return; done=true;
+      const left=2200-(Date.now()-started);   // 最短提示 2.2 秒，避免太快接通
+      setTimeout(resolve, Math.max(0,left));
+    };
+    const a=new Audio(SERVER+"/static/announce/"+callAnnounceKey(from)+".wav");
+    a.volume=1;
+    a.onended=finish; a.onerror=finish;
+    setTimeout(finish, 6000);                  // 兜底：最长等 6 秒
+    a.play().catch(()=>finish());
+  });
+}
+
+function leaveVoice(notify){
+  if(notify&&inRoom)vSend({action:"leave"});
+  voicePeers.forEach(p=>{ try{p.pc.close()}catch(e){}; try{p.audio.remove()}catch(e){} });
+  voicePeers.clear();
+  if(localStream){ localStream.getTracks().forEach(t=>t.stop()); localStream=null; }
+  if(rawMicStream){ try{rawMicStream.getTracks().forEach(t=>t.stop())}catch(e){} rawMicStream=null; }
+  teardownVoiceChain();
+  inRoom=false; joining=false; selfMuted=false; callTarget=""; invitedFrom=""; roomMembers.clear();
+  $("#callOverlay").classList.remove("show");
+  $("#callSt").textContent=""; $("#callPeople").innerHTML="";
+  renderPeers(); voiceState();
+}
+
+$("#btnVoiceJoin").onclick=()=>joinVoice();
+$("#btnHangup").onclick=()=>leaveVoice(true);
+$("#btnMute").onclick=()=>{
+  if(!localStream)return;
+  const t=localStream.getAudioTracks()[0]; if(!t)return;
+  t.enabled=!t.enabled; selfMuted=!t.enabled;
+  $("#btnMute").textContent=selfMuted?"🔇":"🎙";
+  $("#btnMute").title=selfMuted?"取消静音":"静音";
+  voiceState();
+};
+
+async function onSignaling(m){
+  if(m.action==="peers"){
+    voiceOnline.clear(); (m.peers||[]).forEach(s=>voiceOnline.add(s));
+    roomMembers.clear(); (m.members||[]).forEach(s=>roomMembers.add(s));
+    if(inRoom&&!roomMembers.has(me)){ leaveVoice(false); return; }   // 服务端已无自己（如重连）
+    renderCallPeople(); renderPeers(); return;
+  }
+  if(m.action==="peer-online"){ voiceOnline.add(m.from); renderPeers(); return; }
+  if(m.action==="peer-offline"){ voiceOnline.delete(m.from); dropPeer(m.from); renderPeers(); return; }
+  if(m.action==="joined"){
+    joining=false; inRoom=true;
+    roomMembers.clear(); (m.members||[]).forEach(s=>roomMembers.add(s));
+    renderCallPeople(); renderPeers();
+    if(invitedFrom&&roomMembers.size<=1){        // 播报期间对方已挂断
+      $("#callSt").textContent=`${invitedFrom} 已取消呼叫`;
+      invitedFrom="";
+      setTimeout(()=>leaveVoice(true),1200);
+      return;
+    }
+    invitedFrom="";
+    if(callTarget)$("#callSt").textContent=`已接通，正在呼叫 ${callTarget}…`;
+    for(const s of (m.peers||[])) offerTo(s);     // 新加入者向已在房间的成员发起连接
+    return;
+  }
+  if(m.action==="left"){ leaveVoice(false); return; }
+  if(m.action==="peer-join"){
+    roomMembers.add(m.from);
+    if(m.from===callTarget)callTarget="";
+    renderCallPeople(); renderPeers(); return;
+  }
+  if(m.action==="peer-leave"){
+    roomMembers.delete(m.from); dropPeer(m.from); renderCallPeople(); renderPeers(); return;
+  }
+  if(m.action==="call-failed"){
+    const name=m.to||"对方";
+    if(!inRoom||roomMembers.size<=1)leaveVoice(true);   // 独自等待时直接退出
+    callTarget="";
+    toast(`${name} 不在线，无法呼叫`);
+    return;
+  }
+  if(m.action==="incoming"){
+    // 被叫方先播报呼叫提示（145 本地音频），播完再自动接通
+    if(inRoom||joining)return;
+    joining=true; callTarget=""; invitedFrom=m.from;
+    $("#callOverlay").classList.add("show");
+    $("#callSt").textContent=`${m.from} 来电，正在播报提示…`;
+    renderCallPeople();
+    if(noticeOn)beep();
+    try{ await playCallAnnounce(m.from); }catch(e){}
+    $("#callSt").textContent=`${m.from} 来电，正在接通…`;
+    try{ await ensureMic(); }
+    catch(e){
+      joining=false; invitedFrom=""; leaveVoice(false);
+      toast("请允许麦克风权限后重试"); return;
+    }
+    vSend({action:"join"});
+    setTimeout(()=>{
+      if(joining){ joining=false; invitedFrom=""; leaveVoice(false); toast("接通超时，请重试"); }
+    },10000);
+    return;
+  }
+  if(!inRoom)return;                              // 不在对讲中，忽略 SDP/ICE
+  if(m.action==="offer"){
+    const p=voicePeers.get(m.from)||makePeer(m.from);
+    await p.pc.setRemoteDescription(m.sdp);
+    for(const c of p.queue)await p.pc.addIceCandidate(c); p.queue=[];
+    const ans=await p.pc.createAnswer();
+    ans.sdp=tuneVoiceSdp(ans.sdp);
+    await p.pc.setLocalDescription(ans);
+    vSend({action:"answer",to:m.from,sdp:ans});
+  } else if(m.action==="answer"){
+    const p=voicePeers.get(m.from); if(!p)return;
+    await p.pc.setRemoteDescription(m.sdp);
+    for(const c of p.queue)await p.pc.addIceCandidate(c); p.queue=[];
+  } else if(m.action==="ice"){
+    const p=voicePeers.get(m.from); if(!p)return;
+    if(p.pc.remoteDescription)await p.pc.addIceCandidate(m.candidate);
+    else p.queue.push(m.candidate);
+  }
+}
+setInterval(()=>{if(voiceWs&&voiceWs.readyState===1)vSend({action:"peers"})},5000);
+
+// ---------------- 数据看板 ----------------
+async function loadTtsLog(){
+  try{
+    const d=await fetch(api("/api/tts/log?limit=8")).then(r=>r.json());
+    const list=d.logs||[];
+    $("#ttsLog").innerHTML=list.length
+      ? `<div class="muted">最近人工播报（小智原生故障播报不计入）</div>`+list.map(x=>
+          `<div class="row"><span class="t">${esc((x.time||"").slice(5,16))}</span>
+            <span class="s">${esc(x.station||"全部台站")}</span>
+            <span class="x">${esc(x.text)}</span></div>`).join("")
+      : `<span class="muted">暂无人工播报记录</span>`;
+  }catch(e){ $("#ttsLog").innerHTML=`<span class="muted">播报记录加载失败</span>`; }
+}
+// ---------------- 环境与电池（9090 / 5000 原生还原） ----------------
+let envTab="live", envRows=[], envDevices=[];
+let monStation=localStorage.getItem("sl_mon_station")||"宁波中波台";
+const monQuery=()=>monStation?`?station=${encodeURIComponent(monStation)}`:"";
+function fillMonStations(){
+  const sel=$("#monStation");
+  if(!sel)return;
+  const saved=localStorage.getItem("sl_mon_station")||"宁波中波台";
+  const own=(me&&STATIONS.includes(me))?me:"";
+  const cur=own||(STATIONS.includes(saved)?saved:(STATIONS.includes("宁波中波台")?"宁波中波台":(STATIONS[0]||"")));
+  monStation=cur;
+  sel.innerHTML=STATIONS.map(s=>`<option value="${esc(s)}" ${s===cur?"selected":""}>${esc(s)}</option>`).join("");
+}
+function loadMonitor(){
+  if(!$("#monStation").options.length)fillMonStations();
+  loadEnv(); loadBattery();
+}
+const AC_STATE={cool:"制冷",heat:"制热",dry:"除湿",fan_only:"送风",off:"关机",auto:"自动",heat_cool:"自动"};
+const envKpi=(ic,v,l)=>`<div class="kpi"><span class="kpi-ic">${ic}</span>
+  <div class="kpi-v">${v}</div><div class="kpi-l">${l}</div></div>`;
+
+function fillHistSensors(list){
+  const sel=$("#histSensor");
+  const cur=sel.value;
+  sel.innerHTML=list.map(d=>`<option value="${d.id}">${esc(d.name||("传感器"+d.id))}</option>`).join("");
+  if(cur&&list.some(d=>String(d.id)===cur))sel.value=cur;
+}
+
+function envSensorCards(list){
+  if(!list.length)return `<div class="home-empty">暂无传感器数据</div>`;
+  return list.map(d=>{
+    const L=d.latest||{};
+    const val=(v,suf)=>v==null?"--":`${Number(v).toFixed(1)}<small>${suf}</small>`;
+    return `<div class="env-card ${d.online?"":"off"}">
+      <div class="hd"><span class="dot ${d.online?"on":"off"}"></span>${esc(d.name||("传感器"+d.id))}</div>
+      <div class="rm">${esc(d.station||"")} · ${esc(L.received_at||"--:--")}</div>
+      <div class="tv">${val(L.temperature," ℃")}</div>
+      <div class="kv2"><span>湿度 <b>${L.humidity==null?"-":L.humidity+"%"}</b></span>
+        <span>VOC <b>${L.voc??"-"}</b></span>
+        <span>PM2.5 <b>${L.pm25??"-"}</b></span>
+        <span>PM10 <b>${L.pm10??"-"}</b></span></div>
+    </div>`;
+  }).join("");
+}
+
+function envPowerCards(list){
+  if(!list.length)return `<div class="home-empty">暂无配电数据</div>`;
+  return list.map(p=>{
+    const ups=p.type==="ups";
+    const body=ups
+      ? `<div class="tv">${p.voltage_a??"-"}<small> / ${p.voltage_b??"-"} / ${p.voltage_c??"-"} V</small></div>
+         <div class="kv2"><span>相电流 <b>${p.current_a??"-"}/${p.current_b??"-"}/${p.current_c??"-"} A</b></span>
+           <span>负载 <b>${p.load_a??"-"}/${p.load_b??"-"}/${p.load_c??"-"}%</b></span></div>`
+      : `<div class="tv">${p.voltage_a??"-"}<small> / ${p.voltage_b??"-"} / ${p.voltage_c??"-"} V</small></div>
+         <div class="kv2"><span>线电压 <b>${p.voltage_ab??"-"}/${p.voltage_bc??"-"}/${p.voltage_ca??"-"}</b></span>
+           <span>电流 <b>${p.current_a??"-"}/${p.current_b??"-"}/${p.current_c??"-"} A</b></span></div>`;
+    return `<div class="env-card ${p.online?"":"off"}">
+      <div class="hd"><span class="dot ${p.online?"on":"off"}"></span>${esc(p.name||p.device_id)}</div>
+      <div class="rm">${esc(p.station||"")} · ${esc(p.time||"")}</div>
+      ${body}</div>`;
+  }).join("");
+}
+
+function envAcCards(acs){
+  if(!acs.length)return `<div class="home-empty">暂无空调数据</div>`;
+  return acs.map(a=>{
+    const off=a.state==="off", eid=esc(a.entity_id||"");
+    const cur=a.target_temp!=null?Number(a.target_temp):24;
+    const ctl=cfgIsAdmin()?`<div class="ac-ctl">
+      <button class="btn ghost" data-ac-op="on" data-eid="${eid}">开机</button>
+      <button class="btn ghost" data-ac-op="off" data-eid="${eid}">关机</button>
+      <button class="btn ghost" data-ac-temp="-1" data-eid="${eid}" data-cur="${cur}">－</button>
+      <span class="ac-set">设定 ${a.target_temp??"-"}℃</span>
+      <button class="btn ghost" data-ac-temp="1" data-eid="${eid}" data-cur="${cur}">＋</button>
+      <select class="fld" data-ac-fan="${eid}">
+        ${["自动","低风","中风","高风"].map(f=>`<option ${a.fan_mode===f?"selected":""}>${f}</option>`).join("")}
+      </select>
+    </div>`:"";
+    return `<div class="env-card ${off?"off":""}">
+      <div class="hd"><span class="ac-state ${off?"off":""}">${esc(AC_STATE[a.state]||a.state||"-")}</span>
+        ${esc(a.name||a.entity_id)}</div>
+      <div class="rm">${esc(a.station||"")} · 风档 ${esc(a.fan_mode||"-")}</div>
+      <div class="tv">${a.current_temp??"-"}<small> ℃</small></div>
+      <div class="kv2"><span>设定 <b>${a.target_temp??"-"} ℃</b></span>
+        <span>动作 <b>${esc(a.hvac_action||"-")}</b></span></div>
+      ${ctl}
+    </div>`;
+  }).join("");
+}
+
+async function acControl(payload){
+  if(!cfgIsAdmin())return toast("需要管理员登录");
+  const tip=payload.操作==="执行脚本"
+    ? `确认执行脚本：${payload.脚本}？`
+    : `确认执行：${payload.操作} ${payload.设备标识}`
+      +(payload.温度!=null?` → ${payload.温度}℃`:"")
+      +(payload.风档?` → ${payload.风档}`:"")+"？";
+  if(!confirm(tip))return;
+  try{
+    const d=await apiJson("/api/env/ac/control",{method:"POST",body:JSON.stringify(payload)});
+    if(d.code!==0)throw new Error(d.message||"操作失败");
+    toast("已下发，状态稍后刷新");
+    setTimeout(loadEnv,payload.操作==="执行脚本"?3000:1200);
+  }catch(e){ toast("操作失败："+e.message); }
+}
+$("#envLive").addEventListener("click",e=>{
+  if(e.target.closest("#acScriptRun")){
+    const sel=$("#acScriptSel");
+    if(!sel||!sel.value)return toast("请选择脚本");
+    return acControl({操作:"执行脚本","脚本":sel.value});
+  }
+  const op=e.target.closest("[data-ac-op]");
+  if(op)return acControl({操作:op.dataset.acOp==="on"?"开机":"关机","设备标识":op.dataset.eid});
+  const tp=e.target.closest("[data-ac-temp]");
+  if(tp){
+    const v=Math.max(16,Math.min(30,Number(tp.dataset.cur||24)+Number(tp.dataset.acTemp)));
+    acControl({操作:"设置温度","设备标识":tp.dataset.eid,"温度":v});
+  }
+});
+$("#envLive").addEventListener("change",e=>{
+  const sel=e.target.closest("[data-ac-fan]");
+  if(sel)acControl({操作:"设置风档","设备标识":sel.dataset.acFan,"风档":sel.value});
+});
+
+function txCard(t){
+  const p=Number(t.power)||0, r=Number(t.reflected)||0;
+  const swr=t.swr==null?null:Number(t.swr);
+  const ratio=p>0?r/p:0;
+  const warn=(swr!=null&&swr>=1.5)||ratio>=0.05;
+  const alarm=(swr!=null&&swr>=2)||ratio>=0.1;
+  const off=!t.online;
+  const pw=p>=1000?(p/1000).toFixed(2)+' kW':(p>0?p.toFixed(0)+' W':'待机');
+  const tips=[];
+  if(alarm)tips.push('反射/驻波比超限');
+  else if(warn)tips.push('反射偏高');
+  if(t.role==='主机'&&p<=0&&!off)tips.push('主机无输出');
+  return `<div class="env-card ${off?'off':''}">
+    <div class="hd"><span class="dot ${off?'off':'on'}"></span>${esc(t.freq_label||t.freq||'')} ${esc(t.name||'')}
+      <span class="tx-role ${t.role==='主机'?'main':''}">${esc(t.role||'')}</span></div>
+    <div class="rm">${esc(t.alias||'')} · 采集 ${esc(String(t.time||'').slice(11,19)||'--')}</div>
+    <div class="tv">${pw}</div>
+    <div class="kv2"><span>反射 <b>${r.toFixed(0)} W</b></span>
+      <span>驻波比 <b>${swr==null?'--':swr.toFixed(2)}</b></span>
+      <span>电压 <b>${t.voltage==null?'--':Number(t.voltage).toFixed(1)} V</b></span>
+      <span>电流 <b>${t.current==null?'--':Number(t.current).toFixed(1)} A</b></span></div>
+    ${tips.length?`<div class="env-alarm">${esc(tips.join(' · '))}</div>`:''}
+  </div>`;
+}
+
+function txSectionHtml(list,res){
+  let stat, body;
+  if(!res){ stat='数据源不可达'; body=`<div class="home-empty">发射机数据源不可达</div>`; }
+  else if(!list.length){ stat='0 台'; body=`<div class="home-empty">暂无发射机数据</div>`; }
+  else{
+    const online=list.filter(x=>x.online).length;
+    const onair=list.filter(x=>x.role==='主机'&&Number(x.power)>0).length;
+    stat=`${online}/${list.length} 在线 · ${onair} 在播`;
+    body=`<div class="env-grid">${list.map(txCard).join('')}</div>`;
+  }
+  return `<div class="env-sec-hd">发射机<span class="muted">${esc(stat)}</span></div>${body}`;
+}
+
+async function loadEnv(){
+  loadTtsLog();
+  const box=$("#envLive");
+  const qs=monQuery();
+  const [rt,dev,pw,ac,scripts,txs]=await Promise.all([
+    fetch(api("/api/realtime"+qs),{cache:"no-store"}).then(r=>r.json()).catch(()=>null),
+    fetch(api("/api/env/devices"+qs),{cache:"no-store"}).then(r=>r.json()).catch(()=>null),
+    fetch(api("/api/env/power"+qs),{cache:"no-store"}).then(r=>r.json()).catch(()=>null),
+    fetch(api("/api/env/ac"+qs),{cache:"no-store"}).then(r=>r.json()).catch(()=>null),
+    fetch(api("/api/env/ac/scripts"),{cache:"no-store"}).then(r=>r.json()).catch(()=>null),
+    fetch(api("/api/transmitter?station="+encodeURIComponent(monStation)),{cache:"no-store"}).then(r=>r.json()).catch(()=>null)
+  ]);
+  const scriptList=Array.isArray(scripts)?scripts:[];
+  const devList=Array.isArray(dev)?dev:[];
+  const pwList=Array.isArray(pw)?pw:[];
+  const acList=(ac&&ac.acs)?Object.values(ac.acs):[];
+  envDevices=devList;
+  if(devList.length)fillHistSensors(devList); else $("#histSensor").innerHTML="";
+  const txRes=(txs&&!txs.error)?txs:null;
+  const txList=(txRes&&Array.isArray(txRes.transmitters))?txRes.transmitters:[];
+  const txHtml=txSectionHtml(txList,txRes);
+
+  const reachable=Array.isArray(dev)||Array.isArray(pw)||!!(ac&&ac.acs);
+  if(!reachable){
+    $("#monHint").textContent=monStation+" · 服务不可达";
+    box.innerHTML=`<div class="home-empty">环境服务不可达（192.168.1.105:9090）</div>`+txHtml;
+    return;
+  }
+  if(!devList.length&&!pwList.length&&!acList.length){
+    $("#monHint").textContent=monStation+" · 暂未接入";
+    $("#envTime").textContent="";
+    box.innerHTML=`<div class="home-empty">
+      <b>${esc(monStation)} 暂未接入环境采集设备</b><br>
+      接口已预留：<code>/api/env/devices?station=${esc(monStation)}</code>、<code>/api/env/power</code>、<code>/api/env/ac</code><br>
+      设备上线后本页自动显示，无需改前端。</div>`+txHtml;
+    return;
+  }
+  $("#monHint").textContent=`${monStation} · ${devList.length} 传感器 · ${pwList.length} 配电 · ${acList.length} 空调`;
+  const d=rt&&rt.code===0?rt.data:null;
+  const sum=(d&&d["汇总"])||{};
+  const temps=devList.map(x=>x.latest&&x.latest.temperature).filter(v=>v!=null);
+  const hums=devList.map(x=>x.latest&&x.latest.humidity).filter(v=>v!=null);
+  const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+  const avgT=sum["平均温度"]??(d&&d["环境平均温度"])??avg(temps);
+  const avgH=avg(hums);
+  const devOn=devList.filter(x=>x.online).length;
+  const pwOn=pwList.filter(x=>x.online).length;
+  const acRun=acList.filter(a=>a.state!=="off").length;
+  box.innerHTML=`
+    <div class="home-kpis">
+      ${envKpi("🌡",avgT!=null?`${Number(avgT).toFixed(1)}<small> °C</small>`:"--","平均温度")}
+      ${envKpi("💧",avgH!=null?`${Number(avgH).toFixed(1)}<small> %</small>`:"--","平均湿度")}
+      ${envKpi("📡",`${devOn}<small>/ ${devList.length}</small>`,"传感器在线")}
+      ${envKpi("❄️",`${acRun}<small>/ ${acList.length}</small>`,"空调运行")}
+      ${envKpi("⚡",`${pwOn}<small>/ ${pwList.length}</small>`,"配电在线")}
+    </div>
+    <div class="env-sec-hd">环境传感器<span class="muted">${devList.length} 台 · 30 秒采集</span></div>
+    <div class="env-grid">${envSensorCards(devList)}</div>
+    ${txHtml}
+    <div class="env-sec-hd">配电柜 / UPS<span class="muted">稳压柜实时快照</span></div>
+    <div class="env-grid">${envPowerCards(pwList)}</div>
+    <div class="env-sec-hd">空调<span class="muted">${ac&&ac.online?"Home Assistant 在线":"Home Assistant 离线"}</span></div>
+    <div class="env-grid">${envAcCards(acList)}</div>
+    <div class="env-sec-hd">空调快捷脚本<span class="muted">执行后由 Home Assistant 依次下发</span></div>
+    <div class="env-scripts">
+      <select id="acScriptSel" class="fld" ${cfgIsAdmin()?"":"disabled"}>
+        ${scriptList.map(s=>`<option value="${esc(s.id)}">${esc(s.name||s.id)}</option>`).join("")||`<option value="">暂无脚本</option>`}
+      </select>
+      <button class="btn" id="acScriptRun" ${cfgIsAdmin()&&scriptList.length?"":"disabled"}>执行脚本</button>
+      ${cfgIsAdmin()?"":`<span class="muted">需要管理员登录</span>`}
+    </div>`;
+  $("#envTime").textContent="更新于 "+new Date().toLocaleTimeString("zh-CN",{hour12:false});
+}
+
+function switchEnvTab(tab){
+  envTab=tab;
+  $$("#envTabs .segbtn").forEach(b=>b.classList.toggle("on",b.dataset.tab===tab));
+  $("#envLive").style.display=tab==="live"?"":"none";
+  $("#envHist").style.display=tab==="hist"?"":"none";
+  const tts=document.querySelector("#p-data .tts");
+  if(tts)tts.style.display=tab==="live"?"":"none";
+  if(tab==="hist"){
+    if(!$("#histSensor").options.length){
+      if(envDevices.length){ fillHistSensors(envDevices); queryEnvHistory(); }
+      else fetch(api("/api/env/devices"+monQuery()),{cache:"no-store"}).then(r=>r.json()).then(list=>{
+        envDevices=Array.isArray(list)?list:[];
+        if(!envDevices.length){ $("#histStat").textContent="该台站暂无可查询设备"; return; }
+        fillHistSensors(envDevices); queryEnvHistory();
+      }).catch(()=>{ $("#histStat").textContent="设备列表加载失败"; });
+    }else if(!envRows.length)queryEnvHistory();
+  }
+}
+
+async function queryEnvHistory(){
+  const id=$("#histSensor").value;
+  if(!id)return;
+  const hours=$("#histHours").value;
+  $("#histStat").textContent="查询中…";
+  try{
+    const rows=await fetch(api(`/api/env/device/${encodeURIComponent(id)}/history?hours=${hours}`),
+      {cache:"no-store"}).then(r=>r.json());
+    if(!Array.isArray(rows))throw new Error(rows&&rows.message||"返回异常");
+    envRows=rows;
+    drawEnvHistory(rows);
+    const t=rows.map(r=>r.temperature).filter(v=>v!=null);
+    const h=rows.map(r=>r.humidity).filter(v=>v!=null);
+    const mm=a=>a.length?`${Math.min(...a).toFixed(1)}~${Math.max(...a).toFixed(1)}`:"-";
+    $("#histStat").textContent=`${rows.length} 个点 · 温度 ${mm(t)} ℃ · 湿度 ${mm(h)} %`;
+  }catch(e){
+    envRows=[]; drawEnvHistory([]);
+    $("#histStat").textContent="查询失败："+(e.message||e);
+  }
+}
+
+function drawEnvHistory(rows){
+  const cv=$("#histChart"); if(!cv)return;
+  const wrap=cv.parentElement;
+  const dpr=window.devicePixelRatio||1;
+  const w=Math.max(200,wrap.clientWidth-20), h=Math.max(160,wrap.clientHeight-20);
+  cv.width=w*dpr; cv.height=h*dpr; cv.style.width=w+"px"; cv.style.height=h+"px";
+  const g=cv.getContext("2d");
+  g.setTransform(dpr,0,0,dpr,0,0);
+  g.clearRect(0,0,w,h);
+  const pad={l:44,r:46,t:14,b:28}, cw=w-pad.l-pad.r, ch=h-pad.t-pad.b;
+  g.strokeStyle="rgba(34,48,67,.8)"; g.lineWidth=1;
+  for(let i=0;i<=4;i++){
+    const y=pad.t+ch*i/4;
+    g.beginPath(); g.moveTo(pad.l,y); g.lineTo(pad.l+cw,y); g.stroke();
+  }
+  const pts=rows.filter(r=>r.temperature!=null&&r.humidity!=null);
+  if(pts.length<2){
+    g.fillStyle="#8fa3bd"; g.font="13px sans-serif";
+    g.fillText("暂无足够历史数据",pad.l+cw/2-48,pad.t+ch/2);
+    return;
+  }
+  const ts=pts.map(r=>new Date(String(r.created_at).replace(" ","T")).getTime());
+  const t0=ts[0], t1=ts[ts.length-1]||t0+1;
+  const temp=pts.map(r=>Number(r.temperature)), hum=pts.map(r=>Number(r.humidity));
+  const tmin=Math.min(...temp), tmax=Math.max(...temp);
+  const hmin=Math.min(...hum), hmax=Math.max(...hum);
+  const tSpan=(tmax-tmin)||1, hSpan=(hmax-hmin)||1;
+  const x=i=>pad.l+(t1===t0?0:(ts[i]-t0)/(t1-t0))*cw;
+  const yT=v=>pad.t+ch-((v-(tmin-tSpan*.15))/((tmax+tSpan*.15)-(tmin-tSpan*.15)))*ch;
+  const yH=v=>pad.t+ch-((v-(hmin-hSpan*.15))/((hmax+hSpan*.15)-(hmin-hSpan*.15)))*ch;
+  g.font="11px ui-monospace,Menlo,monospace"; g.fillStyle="#6f8299";
+  for(let i=0;i<=4;i++){
+    const y=pad.t+ch*i/4;
+    g.textAlign="right"; g.fillText((tmax-tSpan*(0.15+0.7*i/4)).toFixed(1),pad.l-6,y+4);
+    g.textAlign="left"; g.fillText((hmax-hSpan*(0.15+0.7*i/4)).toFixed(0),pad.l+cw+6,y+4);
+  }
+  const spanMs=t1-t0;
+  const fmt=ms=>{
+    const dt=new Date(ms);
+    const p=n=>String(n).padStart(2,"0");
+    const hm=`${p(dt.getHours())}:${p(dt.getMinutes())}`;
+    return spanMs>36*3600*1000?`${p(dt.getMonth()+1)}-${p(dt.getDate())} ${hm}`:hm;
+  };
+  g.textAlign="center"; g.fillStyle="#6f8299";
+  for(let i=0;i<=4;i++){
+    const idx=Math.round((pts.length-1)*i/4);
+    g.fillText(fmt(ts[idx]),pad.l+cw*i/4,h-8);
+  }
+  g.textAlign="left";
+  g.fillStyle="#22d3ee"; g.fillText("温度 ℃",pad.l,10);
+  g.fillStyle="#3b82f6"; g.fillText("湿度 %",pad.l+cw-36,10);
+  const line=(arr,yFn,color)=>{
+    g.strokeStyle=color; g.lineWidth=2; g.lineJoin="round"; g.lineCap="round";
+    g.beginPath();
+    arr.forEach((v,i)=>{ const px=x(i), py=yFn(v); i?g.lineTo(px,py):g.moveTo(px,py); });
+    g.stroke();
+  };
+  line(temp,yT,"#22d3ee");
+  line(hum,yH,"#3b82f6");
+}
+
+$("#envTabs").addEventListener("click",e=>{
+  const b=e.target.closest(".segbtn"); if(b)switchEnvTab(b.dataset.tab);
+});
+$("#monStation").addEventListener("change",e=>{
+  monStation=e.target.value;
+  localStorage.setItem("sl_mon_station",monStation);
+  envDevices=[]; envRows=[];
+  $("#histSensor").innerHTML="";
+  $("#monHint").textContent=monStation;
+  loadMonitor();
+});
+$("#btnHistQuery").onclick=queryEnvHistory;
+$("#histHours").onchange=queryEnvHistory;
+$("#histSensor").onchange=queryEnvHistory;
+addEventListener("resize",()=>{ if(envTab==="hist"&&envRows.length)drawEnvHistory(envRows); });
+setInterval(()=>{
+  const p=$("#p-data");
+  if(p&&p.classList.contains("on")&&envTab==="live")loadEnv();
+},30000);
+
+// ---------------- 电池管理（5000 原生还原） ----------------
+function battAlarmMsgs(b){
+  const th=b.threshold||{}, out=[];
+  const v=b.voltage, r=b.resistance, t=b.temperature;
+  if(v!=null&&th.voltage_min!=null&&v<th.voltage_min)out.push(`电压过低 ${v}V < ${th.voltage_min}V`);
+  if(v!=null&&th.voltage_max!=null&&v>th.voltage_max)out.push(`电压过高 ${v}V > ${th.voltage_max}V`);
+  if(r!=null&&th.resistance_max!=null&&r>th.resistance_max)out.push(`内阻过高 ${r}mΩ > ${th.resistance_max}mΩ`);
+  if(t!=null&&th.temperature_max!=null&&t>th.temperature_max)out.push(`温度过高 ${t}℃ > ${th.temperature_max}℃`);
+  return out;
+}
+function battTime(ts){
+  if(!ts)return "-";
+  const d=new Date(ts);
+  return isNaN(d.getTime())?String(ts):d.toLocaleString("zh-CN",{hour12:false});
+}
+function battCards(list,grp){
+  if(!list.length)return `<div class="home-empty">暂无电池数据</div>`;
+  return list.map(b=>{
+    const msgs=battAlarmMsgs(b), th=b.threshold||{};
+    const ctl=cfgIsAdmin()?`<div class="batt-th">
+      <input class="fld" data-bth="voltage_min" value="${th.voltage_min??""}" placeholder="电压下限 V">
+      <input class="fld" data-bth="voltage_max" value="${th.voltage_max??""}" placeholder="电压上限 V">
+      <input class="fld" data-bth="resistance_max" value="${th.resistance_max??""}" placeholder="内阻上限 mΩ">
+      <input class="fld" data-bth="temperature_max" value="${th.temperature_max??""}" placeholder="温度上限 ℃">
+      <button class="btn" data-bsave="${b.id}" data-grp="${grp}">保存阈值</button>
+      <button class="btn ghost" data-bdef="${b.id}" data-grp="${grp}">默认</button>
+    </div>
+    <div class="batt-th">
+      <input class="fld" data-balias="${b.id}" value="${esc(b.alias||"")}" placeholder="电池别名">
+      <button class="btn ghost" data-balias-save="${b.id}" data-grp="${grp}" data-bstation="${esc(b.station||"")}">保存别名</button>
+    </div>`:"";
+    return `<div class="env-card">
+      <div class="hd"><span class="dot ${msgs.length?"off":"on"}"></span>${esc(b.alias||("电池"+b.id))}</div>
+      <div class="rm">${esc(b.station||"")} · 记录 ${b.count??"-"}</div>
+      <div class="tv">${b.voltage??"-"}<small> V</small></div>
+      <div class="kv2"><span>内阻 <b>${b.resistance??"-"} mΩ</b></span>
+        <span>温度 <b>${b.temperature??"-"} ℃</b></span>
+        ${b.health!=null?`<span>健康 <b>${b.health}%</b></span>`:""}</div>
+      <div class="kv2"><span>阈值 电压 <b>${th.voltage_min??"-"}~${th.voltage_max??"-"} V</b></span>
+        <span>内阻 <b>≤${th.resistance_max??"-"} mΩ</b></span>
+        <span>温度 <b>≤${th.temperature_max??"-"} ℃</b></span></div>
+      ${msgs.length?`<div class="env-alarm">${msgs.map(m=>esc(m)).join(" · ")}</div>`:""}
+      <div class="ft">采集 ${esc(battTime(b.timestamp||b.update_time))}</div>
+      ${ctl}
+    </div>`;
+  }).join("");
+}
+async function loadBattery(){
+  const box=$("#battBody");
+  const note=$("#monBattNote");
+  const head=$("#battHead");
+  /* 电池只对宁波中波台（本机身份）和管理员可见；其余台站整块隐藏 */
+  const canSee = me==="宁波中波台" || !!(AUTH&&AUTH.user&&AUTH.user.perms&&AUTH.user.perms.includes("admin"));
+  [head,note,box].forEach(x=>{ if(x)x.style.display=canSee?"":"none"; });
+  if(!canSee)return;
+  if(monStation!=="宁波中波台"){
+    if(note) note.innerHTML=`<div class="muted" style="margin:0 0 10px">${esc(monStation)} 暂无电池数据：电池采集归宁波中波台 / 茅洋山</div>`;
+    box.innerHTML=`<div class="home-empty">${esc(monStation)} 暂无电池数据</div>`;
+    $("#battTime").textContent="";
+    return;
+  }
+  if(note) note.innerHTML=`<div class="muted" style="margin:0 0 10px">宁波中波台与茅洋山为同一电池组，下面分两组显示</div>`;
+  const [st,inst,ips]=await Promise.all([
+    fetch(api("/api/battery"),{cache:"no-store"}).then(r=>r.json()).catch(()=>null),
+    fetch(api("/api/battery/installation"),{cache:"no-store"}).then(r=>r.json()).catch(()=>null),
+    fetch(api("/api/battery/station-ip"),{cache:"no-store"}).then(r=>r.json()).catch(()=>null)
+  ]);
+  if(!st||st.status!=="ok"){
+    box.innerHTML=`<div class="home-empty">电池服务不可达${st&&st.message?"："+esc(st.message):""}</div>`;
+    return;
+  }
+  const main=(st.summary&&st.summary.batteries)||[];
+  const bei=(st.beilun_summary&&st.beilun_summary.batteries)||[];
+  const all=main.concat(bei);
+  const alarms=all.filter(b=>battAlarmMsgs(b).length).length;
+  const total=st.total_battery_count!=null?st.total_battery_count:all.length;
+  const records=st.total_records!=null?st.total_records:"-";
+  box.innerHTML=`
+    <div class="home-kpis">
+      ${envKpi("🔋",`${total}<small> 组</small>`,"电池总数")}
+      ${envKpi("⚠️",`${alarms}<small> 组</small>`,"阈值告警")}
+      ${envKpi("🗂",`${records}`,"历史记录")}
+      ${envKpi("🕒",inst?(inst.replacement_date||"-"):"-","中波台建议更换")}
+      ${envKpi("🕒",inst?(inst.beilun_replacement_date||"-"):"-","北仑台建议更换")}
+    </div>
+    ${cfgIsAdmin()?`<div class="cfg-card batt-dates">
+      <div class="env-sec-hd">安装 / 更换日期<span class="muted">修改后 5000 会重新计算更换提醒</span></div>
+      <div class="env-scripts">
+        <label class="muted">中波台安装<input type="date" class="fld" data-idate="installation_date" value="${inst?.installation_date||""}"></label>
+        <label class="muted">中波台更换<input type="date" class="fld" data-idate="replacement_date" value="${inst?.replacement_date||""}"></label>
+        <label class="muted">北仑安装<input type="date" class="fld" data-idate="beilun_installation_date" value="${inst?.beilun_installation_date||""}"></label>
+        <label class="muted">北仑更换<input type="date" class="fld" data-idate="beilun_replacement_date" value="${inst?.beilun_replacement_date||""}"></label>
+        <button class="btn" data-bdates-save>保存日期</button>
+      </div>
+    </div>`:""}
+    <div class="env-sec-hd">宁波中波台<span class="muted">安装 ${inst?(inst.installation_date||"-"):"-"} · 数据库 ${st.db_connected?"已连接":"未连接"}</span></div>
+    <div class="env-grid">${battCards(main,"main")}</div>
+    <div class="env-sec-hd">北仑茅洋山<span class="muted">安装 ${inst?(inst.beilun_installation_date||"-"):"-"}</span></div>
+    <div class="env-grid">${battCards(bei,"beilun")}</div>
+    <div class="env-sec-hd">台站 IP<span class="muted">电池检测使用的台站地址</span></div>
+    <div class="cfg-card">
+      ${Object.entries((ips&&ips.station_ips)||{}).map(([n,ip])=>`<div class="env-scripts" style="margin-bottom:8px">
+        <span class="muted" style="min-width:220px">${esc(n)}</span>
+        <input class="fld" data-sip="${esc(n)}" value="${esc(ip)}" ${cfgIsAdmin()?"":"disabled"}>
+        ${cfgIsAdmin()?`<button class="btn ghost" data-sip-save="${esc(n)}">保存 IP</button>`:""}
+      </div>`).join("")||`<span class="muted">暂无台站 IP 配置</span>`}
+    </div>`;
+  $("#battTime").textContent="更新于 "+new Date().toLocaleTimeString("zh-CN",{hour12:false});
+}
+$("#btnBattRefresh").onclick=loadBattery;
+$("#battBody").addEventListener("click",async e=>{
+  const al=e.target.closest("[data-balias-save]");
+  if(al){
+    if(!cfgIsAdmin())return toast("需要管理员登录");
+    const card=al.closest(".env-card");
+    const id=al.dataset.baliasSave, grp=al.dataset.grp;
+    const alias=card.querySelector(`[data-balias="${id}"]`).value.trim();
+    if(!alias)return toast("别名不能为空");
+    if(!confirm(`确认保存电池 ${id} 的别名？`))return;
+    const url=grp==="beilun"?`/api/battery/beilun/${id}/update`:`/api/battery/${id}/update`;
+    al.disabled=true;
+    try{
+      const d=await apiJson(url,{method:"POST",body:JSON.stringify({alias,station:al.dataset.bstation||undefined})});
+      if(d.success===false)throw new Error(d.error||"保存失败");
+      toast("别名已保存"); await loadBattery();
+    }catch(err){ toast("保存失败："+err.message); al.disabled=false; }
+    return;
+  }
+  const bd=e.target.closest("[data-bdates-save]");
+  if(bd){
+    if(!cfgIsAdmin())return toast("需要管理员登录");
+    const card=bd.closest(".batt-dates");
+    const payload={};
+    ["installation_date","replacement_date","beilun_installation_date","beilun_replacement_date"]
+      .forEach(k=>payload[k]=card.querySelector(`[data-idate="${k}"]`).value);
+    if(!confirm("确认保存安装 / 更换日期？"))return;
+    bd.disabled=true;
+    try{
+      const d=await apiJson("/api/battery/installation",{method:"POST",body:JSON.stringify(payload)});
+      if(d.success===false)throw new Error(d.error||"保存失败");
+      toast("日期已保存"); await loadBattery();
+    }catch(err){ toast("保存失败："+err.message); bd.disabled=false; }
+    return;
+  }
+  const sip=e.target.closest("[data-sip-save]");
+  if(sip){
+    if(!cfgIsAdmin())return toast("需要管理员登录");
+    const row=sip.closest(".env-scripts");
+    const ip=row.querySelector("input[data-sip]").value.trim();
+    if(!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip))return toast("IP 格式不正确");
+    if(!confirm(`确认把「${sip.dataset.sipSave}」的 IP 改为 ${ip}？`))return;
+    sip.disabled=true;
+    try{
+      const d=await apiJson("/api/battery/station-ip",{method:"POST",
+        body:JSON.stringify({station_name:sip.dataset.sipSave,ip_address:ip})});
+      if(d.success===false)throw new Error(d.error||"保存失败");
+      toast("台站 IP 已保存"); await loadBattery();
+    }catch(err){ toast("保存失败："+err.message); sip.disabled=false; }
+    return;
+  }
+  const sv=e.target.closest("[data-bsave]");
+  if(sv){
+    if(!cfgIsAdmin())return toast("需要管理员登录");
+    const card=sv.closest(".env-card");
+    const get=k=>Number(card.querySelector(`[data-bth="${k}"]`).value);
+    const payload={voltage_min:get("voltage_min"),voltage_max:get("voltage_max"),
+      resistance_max:get("resistance_max"),temperature_max:get("temperature_max")};
+    if(Object.values(payload).some(v=>!isFinite(v)))return toast("阈值必须是数字");
+    if(payload.voltage_min>=payload.voltage_max)return toast("电压下限必须小于上限");
+    if(!confirm(`确认保存电池 ${sv.dataset.bsave} 的阈值？`))return;
+    const url=sv.dataset.grp==="beilun"
+      ? `/api/battery/beilun/${sv.dataset.bsave}/threshold`
+      : `/api/battery/${sv.dataset.bsave}/threshold`;
+    sv.disabled=true;
+    try{
+      const d=await apiJson(url,{method:"POST",body:JSON.stringify(payload)});
+      if(d.success===false)throw new Error(d.error||"保存失败");
+      toast(d.message||"阈值已保存"); await loadBattery();
+    }catch(err){ toast("保存失败："+err.message); sv.disabled=false; }
+    return;
+  }
+  const df=e.target.closest("[data-bdef]");
+  if(df){
+    if(!cfgIsAdmin())return toast("需要管理员登录");
+    if(!confirm(`恢复电池 ${df.dataset.bdef} 的默认阈值？`))return;
+    const url=df.dataset.grp==="beilun"
+      ? `/api/battery/beilun/${df.dataset.bdef}/threshold`
+      : `/api/battery/${df.dataset.bdef}/threshold`;
+    try{
+      const d=await apiJson(url,{method:"POST",body:JSON.stringify({use_default:true})});
+      if(d.success===false)throw new Error(d.error||"恢复失败");
+      toast(d.message||"已恢复默认"); await loadBattery();
+    }catch(err){ toast("恢复失败："+err.message); }
+  }
+});
+setInterval(()=>{const p=$("#p-data");if(p&&p.classList.contains("on"))loadBattery();},60000);
+
+// ---------------- 配置中心（105 推送 / 日报 / 屏蔽） ----------------
+let cfgTab="push", cfgData=null;
+const WEEK=[["Monday","周一"],["Tuesday","周二"],["Wednesday","周三"],["Thursday","周四"],
+            ["Friday","周五"],["Saturday","周六"],["Sunday","周日"]];
+const cfgIsAdmin=()=>!!(AUTH&&AUTH.user&&AUTH.user.perms&&AUTH.user.perms.includes("admin"));
+const cfgDis=()=>cfgIsAdmin()?"":"disabled";
+
+function cfgChips(stations,selected){
+  return (stations||[]).map(s=>`<label><input type="checkbox" class="cfg-st" value="${esc(s)}"
+    ${selected.includes(s)?"checked":""} ${cfgDis()}> ${esc(s)}</label>`).join("");
+}
+
+function renderCfgPush(d){
+  cfgData=d;
+  const targets=d.push_targets||[], stations=d.stations||[];
+  $("#cfgBody").innerHTML=`
+    <div class="cfg-card"><div class="hd">推送目标
+      <span class="muted">${cfgIsAdmin()?"":"只读：保存需管理员登录"}</span>
+      <button class="btn ghost" id="cfgPushAdd" ${cfgDis()}>+ 添加推送</button>
+      <button class="btn" id="cfgPushSave" ${cfgDis()}>保存</button></div>
+      ${targets.map((t,i)=>`<div class="cfg-card" data-ti="${i}">
+        <div class="hd">目标 ${i+1}<button class="cfg-del" data-del="${i}" ${cfgDis()}>删除</button></div>
+        <div class="cfg-grid">
+          <input class="fld" data-f="name" placeholder="名称" value="${esc(t.name||"")}" ${cfgDis()}>
+          <input class="fld" data-f="url" placeholder="推送地址 URL" value="${esc(t.url||"")}" ${cfgDis()}>
+        </div>
+        <label style="font-size:12px;color:var(--sub);display:flex;gap:6px;margin-top:10px">
+          <input type="checkbox" data-f="enabled" ${t.enabled!==false?"checked":""} ${cfgDis()}> 启用</label>
+        <div class="cfg-chips">${cfgChips(stations,t.stations||[])}</div>
+      </div>`).join("")||`<div class="home-empty">暂无推送目标</div>`}
+    </div>`;
+  $("#cfgPushAdd").onclick=()=>{ cfgData.push_targets.push({name:"",url:"",enabled:true,stations:[]}); renderCfgPush(cfgData); };
+  $$("#cfgBody [data-del]").forEach(b=>b.onclick=()=>{
+    cfgData.push_targets.splice(Number(b.dataset.del),1); renderCfgPush(cfgData);
+  });
+  $("#cfgPushSave").onclick=()=>{
+    const push_targets=[...document.querySelectorAll("#cfgBody [data-ti]")].map(card=>({
+      name:card.querySelector('[data-f="name"]').value.trim(),
+      url:card.querySelector('[data-f="url"]').value.trim(),
+      enabled:card.querySelector('[data-f="enabled"]').checked,
+      stations:[...card.querySelectorAll(".cfg-st")].filter(x=>x.checked).map(x=>x.value)
+    }));
+    cfgSave({push_targets}, "/api/config/push", $("#cfgPushSave"));
+  };
+}
+
+function renderCfgDaily(d){
+  cfgData=d;
+  const tasks=d.tasks||[], stations=d.stations||[];
+  $("#cfgBody").innerHTML=`
+    <div class="cfg-card"><div class="hd">日报播报任务
+      <span class="muted">${cfgIsAdmin()?"":"只读：保存需管理员登录"}</span>
+      <button class="btn ghost" id="cfgDailyAdd" ${cfgDis()}>+ 添加任务</button>
+      <button class="btn" id="cfgDailySave" ${cfgDis()}>保存</button></div>
+      ${tasks.map((t,i)=>`<div class="cfg-card" data-ti="${i}">
+        <div class="hd">任务 ${i+1}<button class="cfg-del" data-del="${i}" ${cfgDis()}>删除</button></div>
+        <input class="fld" data-f="times" placeholder="播报时间，逗号分隔，如 09:20,15:00"
+          value="${esc((t.times||[]).join(", "))}" style="margin-bottom:10px" ${cfgDis()}>
+        <input class="fld" data-f="message" placeholder="播报内容"
+          value="${esc(t.message||"")}" style="margin-bottom:10px" ${cfgDis()}>
+        <div class="cfg-chips">${cfgChips(stations,t.stations||[])}</div>
+      </div>`).join("")||`<div class="home-empty">暂无日报任务</div>`}
+    </div>`;
+  $("#cfgDailyAdd").onclick=()=>{ cfgData.tasks.push({times:[],message:"",stations:[]}); renderCfgDaily(cfgData); };
+  $$("#cfgBody [data-del]").forEach(b=>b.onclick=()=>{
+    cfgData.tasks.splice(Number(b.dataset.del),1); renderCfgDaily(cfgData);
+  });
+  $("#cfgDailySave").onclick=()=>{
+    const tasks=[...document.querySelectorAll("#cfgBody [data-ti]")].map(card=>({
+      times:card.querySelector('[data-f="times"]').value.split(/[,，]/).map(x=>x.trim()).filter(Boolean),
+      message:card.querySelector('[data-f="message"]').value.trim(),
+      stations:[...card.querySelectorAll(".cfg-st")].filter(x=>x.checked).map(x=>x.value)
+    }));
+    cfgSave({tasks}, "/api/config/daily", $("#cfgDailySave"));
+  };
+}
+
+function renderCfgShield(settings){
+  cfgData=settings;
+  const devs=Object.keys(settings);
+  $("#cfgBody").innerHTML=`
+    <div class="cfg-card"><div class="hd">频率屏蔽时段
+      <span class="muted">格式 HH:MM-HH:MM，多个用逗号分隔；留空=不屏蔽</span>
+      <button class="btn" id="cfgShieldSave" ${cfgDis()}>保存</button></div>
+      ${devs.map(dev=>`<div class="cfg-card" data-dev="${esc(dev)}">
+        <div class="hd">设备 ${esc(dev)}</div>
+        ${WEEK.map(([k,cn])=>`<div class="cfg-day"><span class="d">${cn}</span>
+          <input class="fld" data-day="${k}" placeholder="00:00-23:59"
+            value="${esc(((settings[dev]||{})[k]||[]).map(r=>`${r.start_time}-${r.end_time}`).join(", "))}" ${cfgDis()}></div>`).join("")}
+      </div>`).join("")||`<div class="home-empty">暂无屏蔽设备</div>`}
+      <div class="cfg-card"><div class="hd">添加设备</div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input class="fld" id="cfgShieldNew" placeholder="设备 ID，如 128" style="margin:0" ${cfgDis()}>
+          <button class="btn ghost" id="cfgShieldAdd" ${cfgDis()}>添加</button>
+        </div>
+      </div>
+    </div>`;
+  $("#cfgShieldAdd").onclick=()=>{
+    const id=$("#cfgShieldNew").value.trim();
+    if(!id)return toast("请输入设备 ID");
+    if(cfgData[id])return toast("该设备已存在");
+    cfgData[id]={}; renderCfgShield(cfgData);
+  };
+  $("#cfgShieldSave").onclick=()=>{
+    const out={};
+    [...document.querySelectorAll("#cfgBody [data-dev]")].forEach(card=>{
+      const dev=card.dataset.dev;
+      out[dev]=out[dev]||{};
+      [...card.querySelectorAll("[data-day]")].forEach(inp=>{
+        const ranges=inp.value.split(/[,，]/).map(s=>s.trim()).filter(Boolean).map(s=>{
+          const parts=s.split("-");
+          return {start_time:(parts[0]||"").trim(), end_time:(parts[1]||"").trim()};
+        }).filter(r=>r.start_time&&r.end_time);
+        out[dev][inp.dataset.day]=ranges;
+      });
+    });
+    cfgSave(out, "/api/config/shielding", $("#cfgShieldSave"));
+  };
+}
+
+async function cfgSave(payload,url,btn){
+  if(!cfgIsAdmin())return toast("请先用管理员账号登录");
+  const checkUrl=url.includes("daily")?"/api/config/daily"
+    :(url.includes("shielding")?"/api/config/shielding":"/api/config/push");
+  const key=url.includes("daily")?"tasks":(url.includes("shielding")?"settings":"push_targets");
+  let changed=false;
+  try{
+    const cur=await apiJson(checkUrl);
+    const mine=JSON.stringify((cfgData||{})[key]||(cfgData||{}));
+    const now=JSON.stringify(cur[key]||{});
+    changed=mine!==now;
+  }catch(e){ /* 读取失败时按常规确认 */ }
+  if(changed){
+    if(!confirm("105 当前配置已发生变化（可能刚在 105 页面改过），继续保存会覆盖这些变化，确认继续？"))return;
+  }else if(!confirm("保存会直接写入 105 当前配置，确认继续？"))return;
+  btn.disabled=true;
+  try{
+    const d=await apiJson(url,{method:"POST",body:JSON.stringify(payload)});
+    toast(d.message||"已保存");
+    await loadCfg();
+  }catch(e){ toast("保存失败："+e.message); btn.disabled=false; }
+}
+
+async function loadCfg(){
+  $("#cfgHint").textContent=cfgIsAdmin()?"管理员可编辑":"只读：保存需管理员登录";
+  const box=$("#cfgBody");
+  try{
+    if(cfgTab==="push")renderCfgPush(await apiJson("/api/config/push"));
+    else if(cfgTab==="daily")renderCfgDaily(await apiJson("/api/config/daily"));
+    else renderCfgShield((await apiJson("/api/config/shielding")).settings||{});
+  }catch(e){ box.innerHTML=`<div class="home-empty">加载失败：${esc(e.message)}</div>`; }
+}
+$("#cfgTabs").addEventListener("click",e=>{
+  const b=e.target.closest(".segbtn"); if(!b)return;
+  cfgTab=b.dataset.tab;
+  $$("#cfgTabs .segbtn").forEach(x=>x.classList.toggle("on",x===b));
+  loadCfg();
+});
+$("#btnCfgRefresh").onclick=loadCfg;
+
+// ---------------- 工具门户（9000） ----------------
+async function loadPortal(){
+  const box=$("#portalBody");
+  try{
+    const d=await fetch(api("/api/portal/tools"),{cache:"no-store"}).then(r=>r.json());
+    $("#portalSub").textContent=[d.title,d.subtitle].filter(Boolean).join(" · ");
+    box.innerHTML=`<div class="tool-grid">${(d.tools||[]).map(t=>`
+      <a class="tool-card" href="${esc(t.url)}" target="_blank" rel="noopener">
+        <div class="ic">${esc(t.icon||"🔗")}</div>
+        <div><b>${esc(t.name)}</b><span>${esc(t.description||"")}</span></div>
+      </a>`).join("")}</div>`;
+  }catch(e){ box.innerHTML=`<div class="home-empty">工具门户不可达：${esc(e.message)}</div>`; }
+}
+$("#btnPortalRefresh").onclick=loadPortal;
+// ---------------- 聊天记录查询（管理员） ----------------
+async function queryLogs(){
+  const p=new URLSearchParams({limit:"200"});
+  const q=$("#logQ").value.trim();
+  if(q)p.set("q",q);
+  const rm=$("#logRoom").value;
+  if(rm)p.set("room",rm);
+  const st=$("#logStart").value, en=$("#logEnd").value;
+  if(st)p.set("start",st);
+  if(en)p.set("end",en);
+  const box=$("#logResult"); box.innerHTML=`<span class="muted">查询中…</span>`;
+  try{
+    const d=await apiJson("/api/history/search?"+p.toString());
+    const list=d.messages||[];
+    box.innerHTML=list.length
+      ? `<div class="muted">共 ${list.length} 条（按时间倒序）</div>`+list.map(m=>
+          `<div class="log-item"><div class="meta2">${esc(m.time)} · ${esc(m.from)} → ${esc(m.to)}</div>
+            <div class="txt">${esc(m.text)}</div></div>`).join("")
+      : `<span class="muted">没有符合条件的记录</span>`;
+  }catch(e){ box.innerHTML=`<span class="muted">查询失败：${esc(e.message)}</span>`; }
+}
+$("#btnLogQuery").onclick=queryLogs;
+$("#logQ").onkeydown=e=>{if(e.key==="Enter")queryLogs()};
+$("#btnRefresh").onclick=()=>{ if(envTab==="hist")queryEnvHistory(); else loadMonitor(); };
+$("#btnTts").onclick=async()=>{
+  const msg=$("#ttsMsg").value.trim(); if(!msg)return;
+  const st=$("#ttsStation").value;
+  if(!confirm(`确认${st?"向 "+st:"向全部台站"}播报："人工播报：${msg}"？（会实际出声）`))return;
+  const r=await fetch(api("/api/tts"),{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({message:msg,station:st||undefined})}).then(r=>r.json());
+  toast(r.code===200?"播报已推送（约3~5秒后出声）":"推送失败："+(r.message||JSON.stringify(r)));
+  $("#ttsMsg").value="";
+  if(r.code===200)loadTtsLog();
+};
+// ---------------- 管理面板（需 admin 权限） ----------------
+const closeAdmin=()=>$("#adminModal").classList.remove("show");
+$("#admClose").onclick=closeAdmin;
+$("#adminModal").onclick=e=>{ if(e.target.id==="adminModal")closeAdmin() };
+$("#btnAdmin").onclick=async()=>{
+  $("#adminModal").classList.add("show");
+  try{ await loadAdmin(); }catch(e){ toast("加载失败："+e.message); }
+};
+async function loadAdmin(){
+  const [r,u]=await Promise.all([apiJson("/api/roles"),apiJson("/api/users")]);
+  $("#roleList").innerHTML=r.roles.map(x=>`<div class="adm-row"><b class="grow">${esc(x.name)}</b>
+    <span class="muted">${x.perms.map(p=>PERM_NAMES[p]||p).join(" / ")||"无权限"}</span>
+    ${x.builtin?"":`<button class="btn ghost" data-delrole="${x.id}">删除</button>`}</div>`).join("");
+  $("#userList").innerHTML=u.users.map(x=>`<div class="adm-row"><b class="grow">${esc(x.username)}</b>
+    <span class="muted">${esc(x.role||"无角色")}</span>
+    <button class="btn ghost" data-deluser="${x.id}">删除</button></div>`).join("");
+  $("#newRole").innerHTML=u.roles.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join("");
+  $$("#roleList [data-delrole]").forEach(b=>b.onclick=async()=>{
+    if(!confirm("删除该角色？"))return;
+    try{ await apiJson("/api/roles/"+b.dataset.delrole,{method:"DELETE"}); toast("已删除"); await loadAdmin(); }
+    catch(e){ toast("删除失败："+e.message); }
+  });
+  $$("#userList [data-deluser]").forEach(b=>b.onclick=async()=>{
+    if(!confirm("删除该用户？"))return;
+    try{ await apiJson("/api/users/"+b.dataset.deluser,{method:"DELETE"}); toast("已删除"); await loadAdmin(); }
+    catch(e){ toast("删除失败："+e.message); }
+  });
+}
+$("#btnAddUser").onclick=async()=>{
+  const username=$("#newUser").value.trim(), password=$("#newPwd").value;
+  const role_id=Number($("#newRole").value);
+  if(!username)return toast("请填写用户名");
+  if(password.length<6)return toast("密码至少 6 位");
+  try{
+    await apiJson("/api/users",{method:"POST",body:JSON.stringify({username,password,role_id})});
+    $("#newUser").value=""; $("#newPwd").value="";
+    toast("用户已添加"); await loadAdmin();
+  }catch(e){ toast("添加失败："+e.message); }
+};
+$("#btnChgPwd").onclick=async()=>{
+  const oldPwd=$("#oldPwd").value, nw=$("#chgPwd").value;
+  if(nw.length<6)return toast("新密码至少 6 位");
+  if(!AUTH)return toast("请先用账号登录");
+  try{
+    await apiJson("/api/password",{method:"POST",body:JSON.stringify({old:oldPwd,new:nw})});
+    $("#oldPwd").value=""; $("#chgPwd").value="";
+    toast("密码已修改");
+  }catch(e){ toast("修改失败："+e.message); }
+};
+
+init();
+</script>
+</body>
+</html>

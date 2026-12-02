@@ -1,0 +1,1613 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>台站 3D 看板 · Dashboard</title>
+<style>
+:root{
+  --bg:#04080f; --panel:rgba(8,20,33,.74); --line:rgba(64,190,255,.18);
+  --cyan:#35e0ff; --teal:#35e0c2; --amber:#ffb020; --red:#ff3b5c; --grey:#5b7089;
+  --txt:#d8ecff; --muted:#6c8aa6; --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;background:var(--bg);color:var(--txt);overflow:hidden;
+  font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+#stage{position:fixed;inset:0}
+#stage canvas{display:block}
+.vignette{position:fixed;inset:0;pointer-events:none;
+  background:radial-gradient(125% 95% at 50% 42%,transparent 48%,rgba(2,6,12,.78) 100%)}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:fixed;top:0;left:0;right:0;height:64px;display:flex;align-items:center;
+  padding:0 20px;gap:18px;z-index:20;
+  background:linear-gradient(180deg,rgba(4,10,18,.94),rgba(4,10,18,.55) 70%,transparent);
+  border-bottom:1px solid rgba(64,190,255,.14)}
+.brand{display:flex;align-items:center;gap:11px}
+.mark{width:26px;height:26px;border:1px solid rgba(53,224,255,.65);border-radius:6px;position:relative;
+  box-shadow:0 0 18px rgba(53,224,255,.28) inset,0 0 12px rgba(53,224,255,.18)}
+.mark::before,.mark::after{content:"";position:absolute;background:var(--cyan);opacity:.85}
+.mark::before{left:5px;right:5px;top:11px;height:1px;box-shadow:0 4px 0 rgba(53,224,255,.5)}
+.mark::after{top:5px;bottom:5px;left:12px;width:1px}
+.brand b{display:block;font-size:15px;letter-spacing:2px}
+.brand small{display:block;font-size:9px;letter-spacing:2.6px;color:var(--muted);margin-top:2px}
+
+.tabs{position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:4px;
+  padding:4px;border:1px solid var(--line);border-radius:999px;background:rgba(6,17,29,.66)}
+.tab{border:0;background:transparent;color:var(--muted);font-size:12px;padding:6px 14px;
+  border-radius:999px;cursor:pointer;letter-spacing:.5px;transition:.18s}
+.tab:hover{color:var(--txt)}
+.tab.on{color:#04121a;background:linear-gradient(135deg,#4fe6ff,#27c6e6);font-weight:600;
+  box-shadow:0 0 16px rgba(53,224,255,.35)}
+
+.meta{margin-left:auto;display:flex;align-items:center;gap:14px}
+.pill{font-size:11px;letter-spacing:.5px;color:var(--teal);border:1px solid rgba(53,224,194,.35);
+  background:rgba(53,224,194,.07);border-radius:999px;padding:5px 11px;display:flex;align-items:center;gap:6px}
+.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;
+  box-shadow:0 0 8px currentColor;animation:blink 1.8s infinite}
+.pill.sim{color:var(--amber);border-color:rgba(255,176,32,.35);background:rgba(255,176,32,.07)}
+.clock{font-family:var(--mono);font-size:12px;color:#9ec6e2;letter-spacing:.5px}
+
+/* ---------- 侧栏 ---------- */
+.panel{position:fixed;top:80px;bottom:74px;width:284px;z-index:15;display:flex;flex-direction:column;
+  background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:0 0 10px;
+  backdrop-filter:blur(10px);box-shadow:0 18px 50px rgba(0,0,0,.42)}
+.panel.left{left:18px}
+.panel.right{right:18px;width:352px}
+.panel::before,.panel::after{content:"";position:absolute;width:12px;height:12px;pointer-events:none}
+.panel::before{left:-1px;top:-1px;border-left:2px solid rgba(53,224,255,.7);border-top:2px solid rgba(53,224,255,.7);border-radius:8px 0 0 0}
+.panel::after{right:-1px;bottom:-1px;border-right:2px solid rgba(53,224,255,.7);border-bottom:2px solid rgba(53,224,255,.7);border-radius:0 0 8px 0}
+.ph{display:flex;align-items:center;justify-content:space-between;padding:13px 14px 9px;
+  font-size:12px;letter-spacing:2px;color:#a9d6f2;border-bottom:1px solid rgba(64,190,255,.1)}
+.ph span{font-size:9px;letter-spacing:1.6px;color:rgba(108,138,166,.8)}
+.ph .pht{flex:1;min-width:0}
+.ph .collapse{flex:none;margin-left:8px;width:20px;height:20px;display:flex;align-items:center;justify-content:center;
+  background:rgba(53,224,255,.06);border:1px solid rgba(64,190,255,.22);border-radius:4px;
+  color:#9ec6e2;font-size:14px;line-height:1;cursor:pointer}
+.ph .collapse:hover{background:rgba(53,224,255,.16);color:#eaf7ff}
+.panel.hidden{display:none!important}
+/* 收起后的展开按钮 */
+.expand{position:fixed;top:80px;z-index:16;display:none;align-items:center;gap:6px;
+  padding:8px 12px;border-radius:6px;background:var(--panel);border:1px solid var(--line);
+  color:#a9d6f2;font-size:12px;letter-spacing:1px;cursor:pointer;backdrop-filter:blur(10px);
+  box-shadow:0 18px 50px rgba(0,0,0,.42)}
+.expand:hover{border-color:rgba(53,224,255,.45);color:#eaf7ff}
+.expand.show{display:flex}
+#expandLeft{left:18px}
+#expandRight{right:18px}
+body.embed .expand{top:14px}
+
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 12px 6px}
+.kpi{position:relative;border:1px solid rgba(64,190,255,.12);border-radius:6px;padding:9px 10px 8px;
+  background:linear-gradient(160deg,rgba(24,58,86,.34),rgba(8,20,33,.12))}
+.kpi span{display:block;font-size:10px;color:var(--muted);letter-spacing:.6px}
+.kpi b{display:block;font-family:var(--mono);font-size:21px;color:#eaf7ff;line-height:1.35;
+  font-weight:500;text-shadow:0 0 16px rgba(53,224,255,.35)}
+.kpi small{font-size:9px;color:rgba(108,138,166,.8);letter-spacing:.5px}
+.kpi.warn b{color:var(--amber);text-shadow:0 0 16px rgba(255,176,32,.35)}
+.kpi.hot b{color:var(--red);text-shadow:0 0 16px rgba(255,59,92,.35)}
+
+.devlist{flex:1;overflow:auto;padding:4px 8px 4px}
+.dev{display:flex;align-items:center;gap:9px;padding:8px 8px;border-radius:5px;cursor:pointer;
+  border:1px solid transparent;transition:.15s}
+.dev:hover{background:rgba(53,224,255,.06)}
+.dev.on{background:rgba(53,224,255,.1);border-color:rgba(53,224,255,.3)}
+.dev .dot{width:7px;height:7px;border-radius:50%;flex:none;box-shadow:0 0 8px currentColor}
+.dev .nm{font-size:12px;color:#cfe8f8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dev .tp{margin-left:auto;font-size:9px;color:rgba(108,138,166,.85);white-space:nowrap}
+.dev .st{font-size:10px;font-family:var(--mono);width:30px;text-align:right;flex:none}
+
+/* ---------- 右侧详情 ---------- */
+.rbody{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
+#detail{padding:12px 14px 6px;overflow:visible;flex:none}
+.dgrid{padding:8px 12px;display:flex;flex-direction:column;gap:6px}
+.dc{border:1px solid rgba(64,190,255,.12);border-radius:6px;padding:7px 9px;
+  background:linear-gradient(160deg,rgba(24,58,86,.28),rgba(8,20,33,.1))}
+.dc.off{opacity:.55}
+.dc .h{display:flex;align-items:center;gap:6px;font-size:11px;color:#cfe8f8;white-space:nowrap}
+.dc .h .dot{width:6px;height:6px;border-radius:50%;flex:none;box-shadow:0 0 8px currentColor}
+.dc .h .tm{margin-left:auto;font-size:9px;color:rgba(108,138,166,.85);font-family:var(--mono)}
+.dc .v{display:flex;align-items:baseline;gap:8px;margin-top:3px;font-family:var(--mono);font-size:12px;color:#eaf7ff}
+.dc .v em{font-style:normal;font-size:10px;color:var(--muted)}
+.dc .k{display:flex;flex-wrap:wrap;gap:3px 12px;margin-top:3px;font-size:10px;color:#9fc0d6}
+.dc .k b{font-family:var(--mono);color:#dff4ff;font-weight:500}
+.dc .hint{margin-top:3px;font-size:10px;color:rgba(255,176,32,.85)}
+.subline{padding:2px 12px 10px;font-size:10px;color:rgba(108,138,166,.9);
+  font-family:var(--mono);letter-spacing:.3px;line-height:1.5;white-space:pre-line}
+.devhead{display:flex;align-items:center;gap:9px;margin-bottom:12px}
+.devhead .sdot{width:9px;height:9px;border-radius:50%;flex:none}
+.devhead b{display:block;font-size:13px;letter-spacing:.5px}
+.devhead small{display:block;font-size:10px;color:var(--muted);margin-top:2px}
+.chip{margin-left:auto;font-size:10px;padding:2px 9px;border-radius:999px;border:1px solid;flex:none}
+.metrics{display:flex;flex-direction:column;gap:9px}
+.metric .mh{display:flex;justify-content:space-between;font-size:11px;color:#a7c6dc}
+.metric .mh b{font-family:var(--mono);color:#e7f6ff;font-weight:500}
+.bar{height:4px;background:rgba(64,190,255,.1);border-radius:2px;overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;border-radius:2px;transition:width .5s,background .3s}
+.meta2{font-size:10px;color:rgba(108,138,166,.85);margin:13px 0 10px;font-family:var(--mono);letter-spacing:.2px}
+.sparkwrap{border-top:1px solid rgba(64,190,255,.12);margin-top:10px;padding-top:9px}
+.sparkwrap .sk{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-bottom:5px}
+.sparkwrap .sk b{font-family:var(--mono);color:#bfe8ff;font-weight:500}
+#spark{width:100%;height:42px;display:block}
+.btnline{width:100%;margin-top:12px;border:1px solid rgba(53,224,255,.4);background:rgba(53,224,255,.08);
+  color:#9fe9ff;font-size:12px;border-radius:5px;padding:8px;cursor:pointer;letter-spacing:1px;transition:.18s}
+.btnline:hover{background:rgba(53,224,255,.16);box-shadow:0 0 18px rgba(53,224,255,.18)}
+
+.events{flex:none;overflow:visible;padding:8px 12px 16px;display:flex;flex-direction:column;gap:7px}
+.ev{display:flex;gap:8px;font-size:11px;line-height:1.45;color:#b9d6e9}
+.ev time{font-family:var(--mono);font-size:10px;color:rgba(108,138,166,.8);flex:none;padding-top:1px}
+.ev .tag{flex:none;font-size:9px;padding:1px 6px;border-radius:3px;height:16px;line-height:14px;
+  border:1px solid currentColor;opacity:.9}
+.ev.ok .tag{color:var(--teal)}
+.ev.info .tag{color:#6fb7ff}
+.ev.warn .tag{color:var(--amber)}
+.ev.alarm .tag{color:var(--red)}
+
+/* ---------- 底部操作条 ---------- */
+.dock{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:20;display:flex;
+  align-items:center;gap:16px;padding:9px 12px 9px 18px;border:1px solid var(--line);border-radius:999px;
+  background:rgba(6,17,29,.8);backdrop-filter:blur(12px);box-shadow:0 12px 34px rgba(0,0,0,.45)}
+.hint{font-size:11px;color:rgba(140,170,194,.85);letter-spacing:.4px;white-space:nowrap}
+.acts{display:flex;gap:6px}
+.acts button{border:1px solid rgba(64,190,255,.22);background:rgba(53,224,255,.05);color:#a9cfe6;
+  font-size:11px;padding:6px 12px;border-radius:999px;cursor:pointer;letter-spacing:.5px;transition:.18s;white-space:nowrap}
+.acts button:hover{border-color:rgba(53,224,255,.5);color:#e3f7ff}
+.acts button.on{background:rgba(53,224,255,.16);border-color:rgba(53,224,255,.55);color:#e9fbff}
+
+/* ---------- 3D 标签 ---------- */
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:10}
+.lbl{position:absolute;transform:translate(-50%,-100%);display:flex;align-items:center;gap:6px;
+  padding:3px 9px;border:1px solid rgba(70,200,255,.32);background:rgba(5,16,28,.72);border-radius:4px;
+  font-size:11px;white-space:nowrap;letter-spacing:.5px;color:#c5e9ff;backdrop-filter:blur(4px)}
+.lbl.mini{padding:2px 7px;gap:4px;font-size:10px;opacity:.92}
+.lbl.mini em{display:none}
+.lbl::after{content:"";position:absolute;left:50%;bottom:-8px;width:1px;height:8px;background:rgba(70,200,255,.45)}
+.lbl i{width:5px;height:5px;border-radius:50%;background:var(--teal);box-shadow:0 0 8px currentColor}
+.lbl em{font-style:normal;font-size:9px;color:var(--muted)}
+
+#toast{position:fixed;left:50%;bottom:86px;transform:translate(-50%,12px);z-index:30;
+  padding:10px 18px;border-radius:6px;border:1px solid rgba(255,59,92,.45);background:rgba(30,8,14,.9);
+  color:#ffd5dc;font-size:12px;letter-spacing:.5px;opacity:0;pointer-events:none;transition:.25s;
+  box-shadow:0 0 30px rgba(255,59,92,.2)}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-thumb{background:rgba(64,190,255,.22);border-radius:3px}
+::-webkit-scrollbar-track{background:transparent}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+
+@media (max-width:1180px){
+  .panel.left{width:240px}
+  .panel.right{width:260px}
+  .dev .tp{display:none}
+}
+@media (max-width:980px){
+  .panel.right{display:none}
+  .tabs{display:none}
+  .hint{display:none}
+}
+@media (max-width:720px){
+  .panel.left{display:none}
+}
+@media (max-width:980px){ #expandRight{display:none!important} }
+@media (max-width:720px){ #expandLeft{display:none!important} }
+/* 内嵌模式（/twin?embed=1）：只隐藏自身顶栏，保留底部视角/旋转等操作按钮 */
+body.embed .topbar{display:none}
+body.embed .panel{top:14px;bottom:74px}
+</style>
+<script type="importmap">
+{"imports":{"three":"/static/vendor/three.module.js"}}
+</script>
+</head>
+<body>
+<div id="stage"></div>
+<div class="vignette"></div>
+<div id="labels"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="mark"></div>
+    <div><b>台站 3D 看板</b><small>3D DASHBOARD · STATION LINK</small></div>
+  </div>
+  <nav class="tabs" id="stationTabs"></nav>
+  <div class="meta">
+    <span class="pill sim" id="linkPill">数据接入中…</span>
+    <span class="clock" id="clock">--</span>
+  </div>
+</header>
+
+<aside class="panel left">
+  <div class="ph"><div class="pht">运行总览 <span>OVERVIEW</span></div><button class="collapse" id="collapseLeft" title="收起">−</button></div>
+  <div class="kpis">
+    <div class="kpi"><span>设备在线</span><b id="kpiOnline">--</b><small id="kpiTotal">-- 台接入</small></div>
+    <div class="kpi"><span>环境温度</span><b id="kpiTemp">--</b><small>℃</small></div>
+    <div class="kpi"><span>相对湿度</span><b id="kpiHum">--</b><small>%RH</small></div>
+    <div class="kpi warn" id="kpiAlarmCard"><span>活动告警</span><b id="kpiAlarm">--</b><small>条</small></div>
+  </div>
+  <div class="subline" id="subline">数据加载中…</div>
+  <div class="ph">设备清单 <span id="devCount">DEVICES</span></div>
+  <div class="devlist" id="devList"></div>
+</aside>
+
+<aside class="panel right">
+  <div class="rbody">
+    <div class="ph"><div class="pht">设备详情 <span>INSPECT</span></div><button class="collapse" id="collapseRight" title="收起">−</button></div>
+    <div id="detail"></div>
+
+    <div class="ph">环境传感器 <span id="envCount">SENSORS</span></div>
+    <div class="dgrid" id="secEnv"></div>
+
+    <div class="ph">配电 / UPS <span>POWER</span></div>
+    <div class="dgrid" id="secPower"></div>
+
+    <div class="ph">空调 <span id="acCount">HVAC</span></div>
+    <div class="dgrid" id="secAc"></div>
+
+    <div class="ph">电池 <span id="battCount">BATTERY</span></div>
+    <div class="dgrid" id="secBatt"></div>
+
+    <div class="ph">事件 / 告警 <span id="alertCount">EVENTS</span></div>
+    <div class="events" id="events"></div>
+  </div>
+</aside>
+
+<button class="expand" id="expandLeft" title="展开运行总览">＋ 运行总览</button>
+<button class="expand" id="expandRight" title="展开设备详情">设备详情 ＋</button>
+
+<footer class="dock">
+  <span class="hint">拖拽旋转 · 滚轮缩放 · 点击设备查看</span>
+  <div class="acts">
+    <button id="btnReset">视角复位</button>
+    <button id="btnRotate" class="on">自动旋转</button>
+    <button id="btnDrill">告警演练</button>
+    <button id="btnFull">全屏</button>
+  </div>
+</footer>
+
+<div id="toast"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from '/static/vendor/OrbitControls.js';
+
+/* ============================================================ 基础工具 */
+const $ = s => document.querySelector(s);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const rand = (a, b) => a + Math.random() * (b - a);
+const STATUS = {
+  normal:  { color: 0x35e0c2, css: '#35e0c2', text: '正常' },
+  warning: { color: 0xffb020, css: '#ffb020', text: '预警' },
+  alarm:   { color: 0xff3b5c, css: '#ff3b5c', text: '告警' },
+  standby: { color: 0x5b7089, css: '#5b7089', text: '待机' },
+  offline: { color: 0x5b7089, css: '#5b7089', text: '离线' },
+};
+const STATIONS = ['宁波中波台', '712台', '宁海台', '象山台'];
+const TWIN_STATIONS = ['宁波中波台'];   // 3D 场景暂只开放宁波中波台
+let stationIndex = 0;
+const EMBED = new URLSearchParams(location.search).has('embed');
+if (EMBED) document.body.classList.add('embed');
+const PARENT_ORIGIN = (() => {
+  try { return document.referrer ? new URL(document.referrer).origin : location.origin; }
+  catch { return location.origin; }
+})();
+
+/* ============================================================ 设备定义 */
+
+/* 中波发射机：左列 540/711/1134/1521，右列 612/1323/1251/801；
+   每列 4 组，主机/备机沿通道方向并排，正面朝中间通道 */
+const TX_FREQS = ['540', '711', '1134', '1521', '612', '1323', '1251', '801'];
+const TX_BANK_X = { left: -3.44, right: 3.44 };
+const TX_SLOTS = [4.675, 3.575, 1.925, 0.825, -0.825, -1.925, -3.575, -4.675];
+const TX_DEFS = [];
+TX_FREQS.forEach((freq, i) => {
+  const x = i < 4 ? TX_BANK_X.left : TX_BANK_X.right;
+  const group = i % 4;
+  const zMain = TX_SLOTS[group * 2];
+  const zBackup = TX_SLOTS[group * 2 + 1];
+  const swap = i >= 4;   // 右列 612/1323/1251/801：主机/备机位置对调
+  TX_DEFS.push(
+    { id:`tx-${freq}-m`, name:`${freq} kHz`, kind:'中波发射机 · 主机', role:'主机', freq, type:'rack', x, z:swap?zBackup:zMain, sx:0.88 },
+    { id:`tx-${freq}-b`, name:`${freq} kHz`, kind:'中波发射机 · 备机', role:'备机', freq, type:'rack', x, z:swap?zMain:zBackup, sx:0.88 },
+  );
+});
+
+const DEVICE_DEFS = [
+  ...TX_DEFS,
+  { id:'batt',    name:'电池组',        kind:'UPS 蓄电池组', type:'battery', x:-7.4,  z:-1.8 },
+  { id:'pdu1',    name:'低压配电柜 01', kind:'电源分配单元 · 稳压柜 1', type:'pdu', x:-7.4, z: 2.35 },
+  { id:'pdu2',    name:'低压配电柜 02', kind:'电源分配单元 · 稳压柜 2', type:'pdu', x:-7.4, z: 0.65 },
+];
+
+const devices = DEVICE_DEFS.map((d, i) => ({ ...d, status: 'normal', phase: i * 1.7 }));
+const byId = new Map(devices.map(d => [d.id, d]));
+let selectedId = 'tx-540-m';
+let hoverId = null;
+
+/* ============================================================ 场景 */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x04080f);
+scene.fog = new THREE.FogExp2(0x04080f, 0.019);
+
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 220);
+camera.position.set(22, 16, 26);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+renderer.domElement.style.cursor = 'grab';
+$('#stage').appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 1.1, -0.4);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minDistance = 6;
+controls.maxDistance = 46;
+controls.maxPolarAngle = Math.PI * 0.485;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.45;
+
+scene.add(new THREE.HemisphereLight(0x78d6ff, 0x08131f, 0.65));
+const key = new THREE.DirectionalLight(0xb7dcff, 1.35);
+key.position.set(9, 16, 8);
+scene.add(key);
+const pCyan = new THREE.PointLight(0x35e0ff, 34, 30, 2);
+pCyan.position.set(-6, 5.5, -3);
+scene.add(pCyan);
+const pWarm = new THREE.PointLight(0xff9a4d, 16, 24, 2);
+pWarm.position.set(5, 4, 5);
+scene.add(pWarm);
+
+/* ---------- 材质 ---------- */
+const matRack   = new THREE.MeshStandardMaterial({ color: 0x16293d, metalness: 0.82, roughness: 0.34 });
+const matPanel  = new THREE.MeshStandardMaterial({ color: 0x0c1a29, metalness: 0.6, roughness: 0.5 });
+const matTrim   = new THREE.MeshStandardMaterial({ color: 0x24506b, metalness: 0.85, roughness: 0.3 });
+const edgeMat   = new THREE.LineBasicMaterial({ color: 0x2f7f9f, transparent: true, opacity: 0.5 });
+
+/* ---------- 地面 / 机房 ---------- */
+const ROOM_W = 18, ROOM_D = 11.0, ROOM_H = 4.4;
+
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(90, 90),
+  new THREE.MeshStandardMaterial({ color: 0x03070c, metalness: 0.4, roughness: 0.9 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.14;
+scene.add(ground);
+
+const outGrid = new THREE.GridHelper(90, 45, 0x0e2a3c, 0x0a1c28);
+outGrid.position.y = -0.13;
+outGrid.material.transparent = true;
+outGrid.material.opacity = 0.35;
+scene.add(outGrid);
+
+const floor = new THREE.Mesh(
+  new THREE.BoxGeometry(ROOM_W, 0.14, ROOM_D),
+  new THREE.MeshStandardMaterial({ color: 0x081624, metalness: 0.78, roughness: 0.42 })
+);
+floor.position.y = -0.07;
+scene.add(floor);
+
+const inGrid = new THREE.GridHelper(ROOM_W, 36, 0x1d556f, 0x0f2c3d);
+inGrid.position.y = 0.005;
+inGrid.material.transparent = true;
+inGrid.material.opacity = 0.5;
+scene.add(inGrid);
+
+const floorEdge = new THREE.LineSegments(
+  new THREE.EdgesGeometry(new THREE.BoxGeometry(ROOM_W, 0.14, ROOM_D)),
+  new THREE.LineBasicMaterial({ color: 0x2a7f9e, transparent: true, opacity: 0.5 })
+);
+scene.add(floorEdge);
+
+/* 雷达扫描圈 */
+const radarRing = new THREE.Mesh(
+  new THREE.RingGeometry(4.0, 4.05, 96),
+  new THREE.MeshBasicMaterial({ color: 0x35e0ff, transparent: true, opacity: 0.16,
+    side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
+);
+radarRing.rotation.x = -Math.PI / 2;
+radarRing.position.y = 0.015;
+scene.add(radarRing);
+
+const radarSweep = new THREE.Mesh(
+  new THREE.RingGeometry(0.2, 4.0, 48, 1, 0, Math.PI / 5),
+  new THREE.MeshBasicMaterial({ color: 0x35e0ff, transparent: true, opacity: 0.08,
+    side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
+);
+radarSweep.rotation.x = -Math.PI / 2;
+radarSweep.position.y = 0.02;
+scene.add(radarSweep);
+
+/* 墙体（半透明） */
+const wallMat = new THREE.MeshBasicMaterial({
+  color: 0x0f3552, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false
+});
+function addWall(w, h, x, y, z, ry) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), wallMat);
+  m.position.set(x, y, z);
+  m.rotation.y = ry;
+  scene.add(m);
+  const e = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.PlaneGeometry(w, h)),
+    new THREE.LineBasicMaterial({ color: 0x2b7fa3, transparent: true, opacity: 0.42 })
+  );
+  e.position.copy(m.position);
+  e.rotation.y = ry;
+  scene.add(e);
+}
+addWall(ROOM_W, ROOM_H, 0, ROOM_H / 2, -ROOM_D / 2, 0);            // 后墙
+addWall(ROOM_D, ROOM_H, -ROOM_W / 2, ROOM_H / 2, 0, Math.PI / 2);  // 左墙
+addWall(ROOM_D, ROOM_H,  ROOM_W / 2, ROOM_H / 2, 0, Math.PI / 2);  // 右墙
+
+/* 顶部轮廓灯光线 */
+const topLineMat = new THREE.MeshBasicMaterial({ color: 0x35e0ff, transparent: true, opacity: 0.55 });
+[[ROOM_W, 0, ROOM_H, 0, -ROOM_D / 2], [ROOM_D, Math.PI / 2, ROOM_H, -ROOM_W / 2, 0],
+ [ROOM_D, Math.PI / 2, ROOM_H, ROOM_W / 2, 0]].forEach(([len, ry, y, x, z]) => {
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(len, 0.02, 0.02), topLineMat);
+  bar.position.set(x, y, z);
+  bar.rotation.y = ry;
+  scene.add(bar);
+});
+
+/* ============================================================ 设备建模 */
+const views = new Map();
+const pickables = [];
+
+function tag(g, id) {
+  g.traverse(o => { if (o.isMesh) { o.userData.deviceId = id; pickables.push(o); } });
+  return g;
+}
+
+function makeRack(d) {
+  const g = new THREE.Group();
+  const W = 1.15, H = 2.1, D = 0.9;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(W, H, D), matRack);
+  body.position.y = H / 2 + 0.02;
+  g.add(body);
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(body.geometry), edgeMat);
+  edges.position.copy(body.position);
+  g.add(edges);
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(W + 0.04, 0.07, D + 0.04), matTrim);
+  trim.position.y = H + 0.02;
+  g.add(trim);
+
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(W - 0.14, H - 0.34, 0.02), matPanel);
+  panel.position.set(0, H / 2 + 0.02, D / 2 + 0.012);
+  g.add(panel);
+
+  const barMat = new THREE.MeshStandardMaterial({
+    color: STATUS.normal.color, emissive: STATUS.normal.color, emissiveIntensity: 1.4,
+    toneMapped: false
+  });
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(W - 0.22, 0.05, 0.02), barMat);
+  bar.position.set(0, H - 0.24, D / 2 + 0.028);
+  g.add(bar);
+
+  const leds = [];
+  const ledGeo = new THREE.BoxGeometry(0.066, 0.03, 0.014);
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 3; c++) {
+      const m = new THREE.MeshStandardMaterial({
+        color: STATUS.normal.color, emissive: STATUS.normal.color,
+        emissiveIntensity: rand(0.9, 1.6), toneMapped: false
+      });
+      const led = new THREE.Mesh(ledGeo, m);
+      led.position.set(-0.26 + c * 0.26, 1.62 - r * 0.15, D / 2 + 0.032);
+      g.add(led);
+      leds.push(led);
+    }
+  }
+  /* 状态灯直接发光，不再加整面柔光片（大面积半透明平层会在柜门前显出一层绿玻璃感） */
+  const ventMat = new THREE.MeshBasicMaterial({ color: 0x1c3d55 });
+  for (let i = 0; i < 5; i++) {
+    const v = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.012, 0.01), ventMat);
+    v.position.set(0, 0.24 + i * 0.055, D / 2 + 0.026);
+    g.add(v);
+  }
+  return { group: g, leds, bar };
+}
+
+function makeBattery(d) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.0, 1.0), matRack);
+  body.position.y = 1.02;
+  g.add(body);
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(body.geometry), edgeMat);
+  edges.position.copy(body.position);
+  g.add(edges);
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.84, 0.02), matPanel);
+  panel.position.set(0, 1.02, 0.51);
+  g.add(panel);
+
+  const leds = [];
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 4; c++) {
+      const m = new THREE.MeshStandardMaterial({
+        color: STATUS.normal.color, emissive: STATUS.normal.color,
+        emissiveIntensity: 1.0, toneMapped: false
+      });
+      const cell = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.14, 0.02), m);
+      cell.position.set(-0.78 + c * 0.52, 1.52 - r * 0.4, 0.53);
+      g.add(cell);
+      leds.push(cell);
+    }
+  }
+  /* 不再加整面柔光片，避免柜门前出现一层半透明色块 */
+  const barMat = new THREE.MeshStandardMaterial({
+    color: STATUS.normal.color, emissive: STATUS.normal.color,
+    emissiveIntensity: 1.3, toneMapped: false
+  });
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.05, 0.02), barMat);
+  bar.position.set(0, 2.12, 0.52);
+  g.add(bar);
+  return { group: g, leds, bar };
+}
+
+function makePdu(d) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.2, 0.85), matRack);
+  body.position.y = 1.12;
+  g.add(body);
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(body.geometry), edgeMat);
+  edges.position.copy(body.position);
+  g.add(edges);
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(1.32, 2.0, 0.02), matPanel);
+  panel.position.set(0, 1.12, 0.44);
+  g.add(panel);
+
+  const leds = [];
+  for (let r = 0; r < 5; r++) {
+    for (let c = 0; c < 3; c++) {
+      const m = new THREE.MeshStandardMaterial({
+        color: STATUS.normal.color, emissive: STATUS.normal.color,
+        emissiveIntensity: 1.0, toneMapped: false
+      });
+      const sw = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.03), m);
+      sw.position.set(-0.34 + c * 0.34, 1.82 - r * 0.3, 0.46);
+      g.add(sw);
+      leds.push(sw);
+    }
+  }
+  /* 不再加整面柔光片，避免柜门前出现一层半透明色块 */
+  const bar = new THREE.Mesh(
+    new THREE.BoxGeometry(1.2, 0.05, 0.02),
+    new THREE.MeshStandardMaterial({
+      color: STATUS.warning.color, emissive: STATUS.warning.color,
+      emissiveIntensity: 1.3, toneMapped: false
+    })
+  );
+  bar.position.set(0, 0.38, 0.46);
+  g.add(bar);
+  return { group: g, leds, bar };
+}
+
+const BUILDERS = {
+  rack: makeRack,
+  battery: makeBattery,
+  pdu: makePdu,
+};
+
+const AURA_R = { rack: 0.95, battery: 1.75, pdu: 1.1 };
+
+function buildDevices() {
+  for (const d of devices) {
+    const view = BUILDERS[d.type](d);
+    if (d.sx) view.group.scale.x = d.sx;
+    view.group.position.set(d.x, 0, d.z);
+    view.group.rotation.y = (d.type === 'rack' || d.type === 'pdu' || d.type === 'battery')
+      ? (d.x < 0 ? Math.PI / 2 : -Math.PI / 2)   // 左侧柜体朝右、右侧朝左，面向中间通道
+      : rand(-0.02, 0.02);
+    tag(view.group, d.id);
+    scene.add(view.group);
+
+    const r = AURA_R[d.type];
+    const aura = new THREE.Mesh(
+      new THREE.RingGeometry(r, r + 0.07, 64),
+      new THREE.MeshBasicMaterial({
+        color: STATUS.normal.color, transparent: true, opacity: 0,
+        side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false
+      })
+    );
+    aura.rotation.x = -Math.PI / 2;
+    aura.position.set(d.x, 0.022, d.z);
+    aura.userData.base = 0;
+    scene.add(aura);
+    view.aura = aura;
+    views.set(d.id, view);
+  }
+}
+buildDevices();
+
+/* 选中高亮 */
+const selRing = new THREE.Mesh(
+  new THREE.RingGeometry(1.12, 1.2, 64),
+  new THREE.MeshBasicMaterial({
+    color: 0x35e0ff, transparent: true, opacity: 0.85,
+    side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false
+  })
+);
+selRing.rotation.x = -Math.PI / 2;
+selRing.position.y = 0.03;
+scene.add(selRing);
+
+const selBox = new THREE.BoxHelper(views.get(selectedId).group, 0x35e0ff);
+selBox.material.transparent = true;
+selBox.material.opacity = 0.55;
+scene.add(selBox);
+
+/* 星尘 */
+const dustGeo = new THREE.BufferGeometry();
+const dustPos = new Float32Array(420 * 3);
+for (let i = 0; i < 420; i++) {
+  dustPos[i * 3] = rand(-32, 32);
+  dustPos[i * 3 + 1] = rand(0.5, 18);
+  dustPos[i * 3 + 2] = rand(-32, 32);
+}
+dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({
+  color: 0x67cfff, size: 0.075, transparent: true, opacity: 0.55,
+  blending: THREE.AdditiveBlending, depthWrite: false
+}));
+scene.add(dust);
+
+/* ============================================================ 实时数据模型 */
+const env = { temp: null, humidity: null, online: 1, alarms: 0 };
+let realData = false;
+let tempHist = Array.from({ length: 28 }, () => null);
+let frame = 0;
+let lastUpdate = null;
+let sysEvents = [];
+
+const live = {
+  sensors: [], power: [], acs: [], transmitters: [], ups: null,
+  alerts: [], stations: null,
+};
+
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => (
+  { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+));
+const fmt = (v, p = 1) => (v == null || v === '' || !isFinite(Number(v))) ? '--' : Number(v).toFixed(p);
+const nowTime = () => {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+};
+
+function applyStatus(d) {
+  const st = STATUS[d.status];
+  const v = views.get(d.id);
+  if (!v) return;
+  // 告警灯用更纯的红，避免大面积灯板在高亮度下泛粉
+  const ledHex = d.status === 'alarm' ? 0xff2038 : st.color;
+  (v.leds || []).forEach(m => {
+    m.material.color.setHex(ledHex);
+    m.material.emissive.setHex(ledHex);
+  });
+  if (v.bar) { v.bar.material.color.setHex(ledHex); v.bar.material.emissive.setHex(ledHex); }
+  if (v.glow) {
+    v.glow.material.color.setHex(ledHex);
+    v.glow.userData.base = d.status === 'normal' ? 0.24
+      : d.status === 'standby' ? 0
+      : (d.status === 'warning' ? 0.3 : 0.38);
+  }
+  if (v.aura) {
+    v.aura.material.color.setHex(st.color);
+    v.aura.userData.base = (d.status === 'normal' || d.status === 'standby') ? 0
+      : (d.status === 'warning' ? 0.26 : 0.42);
+  }
+}
+
+function setStatus(d, status) {
+  d.status = status;
+  applyStatus(d);
+  refreshKpis();
+  renderDevList();
+  if (selectedId === d.id) renderDetail();
+}
+
+/* 根据实时数据推导设备状态（无数据的设备保持正常，不伪造告警） */
+function statusOf(d) {
+  const L = d.live;
+  switch (d.type) {
+    case 'rack': {
+      if (d._alertAlarm) return 'alarm';
+      const tx = d.tx;
+      if (tx) {
+        if (!tx.online) return 'offline';
+        const p = Number(tx.power) || 0;
+        const r = Number(tx.reflected) || 0;
+        const swr = tx.swr == null ? null : Number(tx.swr);
+        const ratio = p > 0 ? r / p : 0;
+        if (p <= 0) return 'standby';   // 未启动（主机停机 / 备机待机）
+        if ((swr != null && swr >= 2) || ratio >= 0.1) return 'alarm';
+        if ((swr != null && swr >= 1.5) || ratio >= 0.05) return 'warning';
+      }
+      if (!d._sensor) return 'normal';
+      if (!d._sensor.online) return 'offline';
+      const t = Number(L && L.temperature);
+      if (isFinite(t) && t >= 36) return 'alarm';
+      if (isFinite(t) && t >= 32) return 'warning';
+      return 'normal';
+    }
+    case 'battery': {
+      if (d._alertAlarm) return 'warning';
+      const u = live.ups;
+      if (!u || u.online === false) return 'offline';
+      const cap = Number(u.battery_capacity);
+      if (isFinite(cap) && cap < 50) return 'warning';
+      const v = Number(u.battery_voltage);
+      if (isFinite(v) && v > 0 && (v < 180 || v > 260)) return 'warning';
+      return 'normal';
+    }
+    case 'pdu': {
+      if (d._alertAlarm) return 'warning';
+      if (!L || L.online === false) return 'offline';
+      const bad = ['voltage_a', 'voltage_b', 'voltage_c'].some(k => {
+        const v = Number(L[k]); return isFinite(v) && (v < 180 || v > 250);
+      });
+      return bad ? 'warning' : 'normal';
+    }
+    default:
+      return d._alertAlarm ? 'warning' : 'normal';
+  }
+}
+
+/* 告警演练：只做临时演示，不写入真实状态 */
+function incident(forceType) {
+  const pool = devices;
+  const d = forceType ? byId.get(forceType) : pool[Math.floor(Math.random() * pool.length)];
+  const status = Math.random() < 0.68 ? 'warning' : 'alarm';
+  const text = ({
+    rack: ['机柜温度超过阈值', '反射功率异常升高', '驻波比越限'][Math.floor(Math.random() * 3)],
+    battery: ['单体电压偏低', '电池组温度偏高'][Math.floor(Math.random() * 2)],
+    pdu: ['A 相电流接近额定值', '支路断路器温度偏高'][Math.floor(Math.random() * 2)],
+  })[d.type] || '运行参数偏离基线';
+  d._drill = true;
+  setStatus(d, status);
+  logEvent(status === 'alarm' ? 'alarm' : 'warn', `演练 · ${d.name} · ${text}`);
+  toast(`演练：${d.name}${status === 'alarm' ? '告警' : '预警'} · ${text}`);
+  clearTimeout(d._recover);
+  d._recover = setTimeout(() => {
+    d._drill = false;
+    setStatus(d, statusOf(d));
+    logEvent('ok', `演练结束 · ${d.name} 恢复正常`);
+  }, rand(8000, 15000));
+}
+
+function logEvent(level, text) {
+  sysEvents.unshift({ t: nowTime(), level, text });
+  sysEvents = sysEvents.slice(0, 6);
+  renderEvents();
+}
+
+function renderEvents() {
+  const TAG = { ok: '恢复', info: '系统', warn: '预警', alarm: '告警' };
+  const rows = live.alerts.map(a => {
+    const ok = a.status === '恢复' || !!a.confirmed;
+    return {
+      t: (a.detected || a.ts || '').slice(5, 16) || '--',
+      level: ok ? 'ok' : 'alarm',
+      tag: a.confirmed ? '已确认' : (a.status === '恢复' ? '恢复' : '告警'),
+      text: `${a.station || ''} · ${a.source || ''} ${a.description || a.type || ''}`.trim(),
+    };
+  }).slice(0, 30);
+  const sys = sysEvents.map(e => ({ t: e.t, level: e.level, tag: TAG[e.level] || '', text: e.text }));
+  const all = sys.concat(rows);
+  $('#alertCount').textContent = live.alerts.length ? `${live.alerts.length} 条` : 'EVENTS';
+  $('#events').innerHTML = all.length ? all.map(e =>
+    `<div class="ev ${e.level}"><time>${esc(e.t)}</time><span class="tag">${esc(e.tag)}</span><span>${esc(e.text.slice(0, 120))}</span></div>`
+  ).join('') : `<div class="ev info"><time>--:--</time><span class="tag">系统</span><span>暂无告警与事件</span></div>`;
+}
+
+/* ============================================================ UI 渲染 */
+function renderTabs() {
+  $('#stationTabs').innerHTML = TWIN_STATIONS.map((s, i) =>
+    `<button class="tab ${i === stationIndex ? 'on' : ''}" data-i="${i}">${s}</button>`
+  ).join('');
+}
+
+function renderDevList() {
+  $('#devCount').textContent = `${devices.length} DEVICES`;
+  $('#devList').innerHTML = devices.map(d => {
+    const st = STATUS[d.status];
+    return `<div class="dev ${d.id === selectedId ? 'on' : ''}" data-id="${d.id}">
+      <span class="dot" style="background:${st.css};color:${st.css}"></span>
+      <span class="nm">${d.name}</span>
+      <span class="tp">${d.kind}</span>
+      <span class="st" style="color:${st.css}">${st.text}</span>
+    </div>`;
+  }).join('');
+}
+
+const AC_TEXT = { cool: '制冷', heat: '制热', dry: '除湿', fan_only: '送风', off: '关机', auto: '自动', heat_cool: '自动' };
+
+function metricsFor(d) {
+  const L = d.live || {};
+  const row = (label, value, unit, pct) => `<div class="metric">
+      <div class="mh"><span>${label}</span><b>${value}${unit || ''}</b></div>
+      <div class="bar"><i style="width:${clamp(pct, 2, 100)}%;background:var(--cyan)"></i></div>
+    </div>`;
+  const P = (v, a, b) => (v == null || !isFinite(Number(v))) ? 2 : clamp((Number(v) - a) / (b - a) * 100, 2, 100);
+
+  switch (d.type) {
+    case 'rack': {
+      const tx = d.tx;
+      const rows = [];
+      if (tx) {
+        const p = Number(tx.power) || 0;
+        const r = Number(tx.reflected) || 0;
+        const swr = tx.swr == null ? null : Number(tx.swr);
+        const nw = Number(tx.nominal_w) > 0 ? Number(tx.nominal_w) : 12000;
+        const pwTxt = p > 0 ? (p >= 1000 ? fmt(p / 1000, 2) + ' kW' : fmt(p, 0) + ' W') : '待机';
+        rows.push(row('发射功率', pwTxt, '', P(p, 0, nw)));
+        rows.push(row('反射功率', fmt(r, 0) + ' W', '', P(r, 0, 50)));
+        rows.push(row('驻波比', swr == null ? '--' : fmt(swr, 2), '', swr == null ? 2 : P(swr, 1, 2)));
+        rows.push(row('电压 / 电流', `${fmt(tx.voltage, 1)} V / ${fmt(tx.current, 1)} A`, '', P(tx.voltage, 0, 260)));
+      } else {
+        rows.push(row('发射功率', '--', '', 2), row('反射功率', '--', '', 2),
+                  row('驻波比', '--', '', 2), row('电压 / 电流', '--', '', 2));
+      }
+      if (!d.live) {
+        rows.push(row('机柜温度', '--', ' ℃', 2), row('相对湿度', '--', ' %', 2),
+                  row('PM2.5', '--', ' μg', 2), row('VOC', '--', '', 2));
+      } else {
+        rows.push(
+          row('机柜温度', fmt(L.temperature), ' ℃', P(L.temperature, 10, 40)),
+          row('相对湿度', fmt(L.humidity), ' %', P(L.humidity, 20, 80)),
+          row('PM2.5', fmt(L.pm25, 0), ' μg', P(L.pm25, 0, 150)),
+          row('VOC', fmt(L.voc, 0), '', P(L.voc, 0, 100))
+        );
+      }
+      return rows.join('');
+    }
+    case 'battery': {
+      const u = live.ups;
+      if (!u || u.online === false) {
+        return [row('电池电压', '--', ' V', 2), row('电池电流', '--', ' A', 2),
+                row('剩余容量', '--', ' %', 2), row('负载 A/B/C', '--', ' %', 2)].join('');
+      }
+      return [
+        row('电池电压', fmt(u.battery_voltage, 1), ' V', P(u.battery_voltage, 180, 260)),
+        row('电池电流', fmt(u.battery_current, 1), ' A', P(u.battery_current, 0, 300)),
+        row('剩余容量', fmt(u.battery_capacity, 0), ' %', P(u.battery_capacity, 0, 100)),
+        row('负载 A/B/C', `${fmt(u.load_a, 0)} / ${fmt(u.load_b, 0)} / ${fmt(u.load_c, 0)}`, ' %',
+            P(Math.max(Number(u.load_a) || 0, Number(u.load_b) || 0, Number(u.load_c) || 0), 0, 100)),
+      ].join('');
+    }
+    case 'pdu':
+      if (!L || L.online === false) return [row('A 相电流', '--', ' A', 2), row('B 相电流', '--', ' A', 2), row('C 相电流', '--', ' A', 2), row('AB 线电压', '--', ' V', 2)].join('');
+      return [
+        row('A 相电流', fmt(L.current_a), ' A', P(L.current_a, 0, 250)),
+        row('B 相电流', fmt(L.current_b), ' A', P(L.current_b, 0, 250)),
+        row('C 相电流', fmt(L.current_c), ' A', P(L.current_c, 0, 250)),
+        row('AB 线电压', fmt(L.voltage_ab), ' V', P(L.voltage_ab, 300, 450)),
+      ].join('');
+    default:
+      return [row('无实时数据', '--', '', 2)].join('');
+  }
+}
+
+function renderDetail() {
+  const d = byId.get(selectedId);
+  if (!d) return;
+  const st = STATUS[d.status];
+  const rows = metricsFor(d);
+  const liveTime = (d.type === 'rack' && d.tx && d.tx.time)
+    || (d.live && (d.live.time || d.live.received_at || d.live.last_updated));
+  const note = d._alertText
+    ? `<div class="meta2" style="color:var(--amber)">当前告警：${esc(d._alertText.slice(0, 80))}</div>` : '';
+
+  $('#detail').innerHTML = `
+    <div class="devhead">
+      <span class="sdot" style="background:${st.css};color:${st.css};box-shadow:0 0 12px ${st.css}"></span>
+      <div><b>${d.name}</b><small>${d.kind} · ${STATIONS[stationIndex]}</small></div>
+      <span class="chip" style="color:${st.css};border-color:${st.css}66">${st.text}</span>
+    </div>
+    <div class="metrics">${rows}</div>
+    ${note}
+    <div class="meta2">ID ${d.id.toUpperCase()} · 坐标 (${d.x.toFixed(1)}, ${d.z.toFixed(1)})${liveTime ? ' · 数据 ' + esc(String(liveTime).slice(0, 19)) : ''}</div>
+    <div class="sparkwrap">
+      <div class="sk"><span>机房温度趋势</span><b id="sparkVal">${env.temp == null ? '--' : env.temp.toFixed(1)} ℃</b></div>
+      <canvas id="spark" width="440" height="84"></canvas>
+    </div>
+    <button class="btnline" id="btnLocate">定位到设备</button>`;
+  drawSpark();
+}
+
+function drawSpark() {
+  const cv = $('#spark');
+  if (!cv) return;
+  const ctx = cv.getContext('2d');
+  const w = cv.width, h = cv.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = 'rgba(64,190,255,.12)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 3; i++) {
+    const y = 10 + i * (h - 20) / 2;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+  const vals = tempHist.filter(v => v != null);
+  if (vals.length < 2) return;
+  const min = Math.min(...vals) - 0.4, max = Math.max(...vals) + 0.4;
+  const pts = [];
+  tempHist.forEach((v, i) => {
+    if (v == null) return;
+    pts.push([i / (tempHist.length - 1) * w, h - 8 - (v - min) / (max - min) * (h - 16)]);
+  });
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, 'rgba(53,224,255,.34)');
+  grad.addColorStop(1, 'rgba(53,224,255,0)');
+  ctx.beginPath();
+  ctx.moveTo(0, h);
+  pts.forEach(p => ctx.lineTo(p[0], p[1]));
+  ctx.lineTo(w, h);
+  ctx.closePath();
+  ctx.fillStyle = grad; ctx.fill();
+  ctx.beginPath();
+  pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
+  ctx.strokeStyle = '#35e0ff';
+  ctx.lineWidth = 2;
+  ctx.shadowColor = 'rgba(53,224,255,.8)';
+  ctx.shadowBlur = 8;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  const last = pts[pts.length - 1];
+  ctx.beginPath();
+  ctx.arc(last[0] - 1, last[1], 3, 0, Math.PI * 2);
+  ctx.fillStyle = '#8cf2ff'; ctx.fill();
+}
+
+function refreshKpis() {
+  const total = devices.length;
+  const online = devices.filter(d => d.status !== 'offline').length;
+  const active = devices.filter(d => d.status === 'warning' || d.status === 'alarm').length;
+  env.alarms = active;
+  env.online = online / total;
+  $('#kpiOnline').textContent = (env.online * 100).toFixed(1) + '%';
+  $('#kpiTotal').textContent = `${total} 台接入`;
+  $('#kpiTemp').textContent = env.temp == null ? '--' : env.temp.toFixed(1);
+  $('#kpiHum').textContent = env.humidity == null ? '--' : Math.round(env.humidity);
+  $('#kpiAlarm').textContent = active;
+  $('#kpiAlarmCard').className = 'kpi ' + (active === 0 ? '' : (active > 1 ? 'hot' : 'warn'));
+
+  const st = live.stations;
+  const part = st
+    ? `台站在线 聊天 ${(st.chat_online || []).length}/${(st.stations || []).length} · 语音 ${(st.voice_online || []).length}/${(st.stations || []).length}`
+    : '台站状态 --';
+  $('#subline').textContent = `${part}\n数据更新 ${lastUpdate || '--:--:--'}${realData ? '' : ' · 接入失败'}`;
+}
+
+function setPill(real) {
+  realData = real;
+  const el = $('#linkPill');
+  el.textContent = real ? `实时数据 · ${lastUpdate || nowTime()}` : '数据接入失败';
+  el.className = 'pill' + (real ? '' : ' sim');
+}
+
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.add('on');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove('on'), 3600);
+}
+
+/* ============================================================ 交互 */
+const raycaster = new THREE.Raycaster();
+raycaster.params.Line.threshold = 0.35;
+const pointer = new THREE.Vector2();
+
+function pickAt(cx, cy) {
+  pointer.x = (cx / innerWidth) * 2 - 1;
+  pointer.y = -(cy / innerHeight) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(pickables, false);
+  return hits.length ? hits[0].object.userData.deviceId : null;
+}
+
+let downPt = null;
+renderer.domElement.addEventListener('pointerdown', e => { downPt = { x: e.clientX, y: e.clientY }; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!downPt) return;
+  const moved = Math.hypot(e.clientX - downPt.x, e.clientY - downPt.y);
+  downPt = null;
+  if (moved > 7) return;
+  const id = pickAt(e.clientX, e.clientY);
+  if (id) selectDevice(id, true);
+  else if (viewFocused) resetView();
+});
+let hoverTick = 0;
+renderer.domElement.addEventListener('pointermove', e => {
+  const now = performance.now();
+  if (now - hoverTick < 90) return;
+  hoverTick = now;
+  const id = pickAt(e.clientX, e.clientY);
+  hoverId = id;
+  renderer.domElement.style.cursor = id ? 'pointer' : 'grab';
+});
+renderer.domElement.addEventListener('pointerleave', () => { hoverId = null; });
+
+const HOME_POS = new THREE.Vector3(13.5, 9.5, 15);
+const HOME_TGT = new THREE.Vector3(0, 1.1, -0.4);
+let camTween = null;
+let autoRotateOn = true;
+let viewFocused = false;   // 是否处于“定位到设备”的近景视角
+
+function flyTo(pos, target, dur = 1.0) {
+  camTween = {
+    p0: camera.position.clone(), p1: pos.clone(),
+    t0: controls.target.clone(), t1: target.clone(),
+    t: 0, dur,
+  };
+}
+
+function setRotate(on) {
+  autoRotateOn = on;
+  controls.autoRotate = on;
+  $('#btnRotate').classList.toggle('on', on);
+}
+
+function selectDevice(id, fly) {
+  selectedId = id;
+  const d = byId.get(id);
+  const v = views.get(id);
+  if (!d || !v) return;
+
+  selBox.visible = true;
+  selRing.visible = true;
+  selBox.setFromObject(v.group);
+  selRing.position.set(d.x, 0.03, d.z);
+  const r = AURA_R[d.type] + 0.25;
+  selRing.scale.set(r / 1.16, r / 1.16, 1);
+
+  renderDevList();
+  renderDetail();
+
+  if (fly) {
+    viewFocused = true;
+    setRotate(false);
+    let pos;
+    const tgt = new THREE.Vector3(d.x, 1.15, d.z);
+    if (d.type === 'rack' || d.type === 'pdu' || d.type === 'battery') {
+      const dir = d.x < 0 ? 1 : -1;                  // 左侧柜体正面朝右，右侧朝左
+      const dist = d.type === 'rack' ? 4.8 : 2.6;    // 配电柜/电池离左侧机柜近，拉近避免被挡
+      pos = new THREE.Vector3(d.x + dir * dist, d.type === 'rack' ? 3.3 : 2.8, d.z + 1.6);
+    } else {
+      pos = new THREE.Vector3(d.x + 4.6, 4.2, d.z + 6.2);
+    }
+    flyTo(pos, tgt, 1.0);
+  }
+}
+
+/* 点击空白处：取消选中并回到全景视角 */
+function resetView() {
+  viewFocused = false;
+  selectedId = null;
+  selBox.visible = false;
+  selRing.visible = false;
+  renderDevList();
+  $('#detail').innerHTML =
+    '<div class="subline" style="padding:20px 14px;line-height:1.9">点击左侧列表或场景中的设备<br>查看实时详情</div>';
+  setRotate(false);
+  flyTo(HOME_POS, HOME_TGT, 1.0);
+}
+
+$('#devList').addEventListener('click', e => {
+  const row = e.target.closest('.dev');
+  if (row) selectDevice(row.dataset.id, true);
+});
+$('#detail').addEventListener('click', e => {
+  if (e.target.id === 'btnLocate') selectDevice(selectedId, true);
+});
+function setStation(i) {
+  if (!TWIN_STATIONS[i]) return;
+  stationIndex = i;
+  renderTabs();
+  logEvent('info', `已切换至 ${STATIONS[stationIndex]} 3D 看板`);
+  pullAll();
+}
+$('#stationTabs').addEventListener('click', e => {
+  const b = e.target.closest('.tab');
+  if (!b) return;
+  setStation(Number(b.dataset.i));
+});
+
+/* ============================================================ 与主应用联动 */
+function handleTwinAlert(a, focus) {
+  if (!isTwinAlertForStation(a)) return;
+  const text = `${a.description || ''} ${a.source || ''} ${a.type || ''}`;
+  const freq = TX_FREQS.find(f => text.includes(f));
+  if (!freq) return;
+  const role = /备/.test(text) ? 'b' : 'm';
+  const d = byId.get(`tx-${freq}-${role}`) || byId.get(`tx-${freq}-m`);
+  if (!d) return;
+  d._alertAlarm = true;
+  d._alertText = a.description || a.type || '';
+  setStatus(d, 'alarm');
+  if (focus) selectDevice(d.id, true);
+}
+addEventListener('message', e => {
+  if (e.origin !== location.origin && e.origin !== PARENT_ORIGIN) return;
+  const m = e.data || {};
+  if (m.type === 'station' && TWIN_STATIONS.includes(m.station)) {
+    const i = TWIN_STATIONS.indexOf(m.station);
+    if (i !== stationIndex) setStation(i);
+  } else if (m.type === 'alerts' && Array.isArray(m.alerts)) {
+    m.alerts.forEach(a => handleTwinAlert(a, false));
+  } else if (m.type === 'focus-alert' && m.alert) {
+    handleTwinAlert(m.alert, true);
+  }
+});
+if (window.parent !== window) window.parent.postMessage({ type: 'twin-ready' }, PARENT_ORIGIN);
+
+$('#btnReset').addEventListener('click', () => {
+  viewFocused = false;
+  setRotate(false);
+  flyTo(HOME_POS, HOME_TGT, 1.1);
+});
+$('#btnRotate').addEventListener('click', () => setRotate(!autoRotateOn));
+$('#btnDrill').addEventListener('click', () => incident());
+$('#btnFull').addEventListener('click', () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen().catch(() => {});
+});
+
+/* ============================================================ 3D 标签 */
+const LABELS = [
+  ...TX_FREQS.map(freq => {
+    const m = byId.get(`tx-${freq}-m`);
+    const b = byId.get(`tx-${freq}-b`);
+    return { id: `tx-${freq}-m`, freq, text: `${freq} 主/备`, y: 2.75,
+             dx: m.x < 0 ? 0.8 : -0.8, dz: (b.z - m.z) / 2,
+             members: [m.id, b.id] };
+  }),
+  { id: 'batt', text: '电池组', y: 2.7 },
+  { id: 'pdu1', text: '低压配电柜 1', y: 2.9 },
+  { id: 'pdu2', text: '低压配电柜 2', y: 2.9 },
+];
+const labelEls = new Map();
+LABELS.forEach(l => {
+  const el = document.createElement('div');
+  el.className = 'lbl';
+  el.innerHTML = `<i></i><span>${l.text}</span><em></em>`;
+  $('#labels').appendChild(el);
+  labelEls.set(l.id, el);
+});
+
+const projV = new THREE.Vector3();
+const ST_RANK = { alarm: 3, warning: 2, offline: 1, standby: 0, normal: 0 };
+function groupStatusOf(ids) {
+  let worst = 'normal';
+  ids.forEach(id => {
+    const d = byId.get(id);
+    if (d && (ST_RANK[d.status] || 0) > (ST_RANK[worst] || 0)) worst = d.status;
+  });
+  return worst;
+}
+
+/* 标签策略：常态只显示 8 个频率组的小标签；悬停或已定位的设备才展开完整标签（含状态/功率） */
+function updateLabels() {
+  const focusId = hoverId || (viewFocused ? selectedId : null);
+  for (const l of LABELS) {
+    const el = labelEls.get(l.id);
+    let anchor = null, mini = false, tipDev = null, dotStatus = null;
+
+    if (l.members) {
+      if (focusId) {
+        if (!l.members.includes(focusId)) { el.style.display = 'none'; continue; }
+        anchor = byId.get(focusId);
+        tipDev = anchor;
+        dotStatus = anchor.status;
+      } else {
+        anchor = byId.get(l.id);
+        mini = true;
+        dotStatus = groupStatusOf(l.members);
+      }
+    } else {
+      if (focusId !== l.id) { el.style.display = 'none'; continue; }
+      anchor = byId.get(l.id);
+      tipDev = anchor;
+      dotStatus = anchor.status;
+    }
+
+    projV.set(
+      anchor.x + (mini ? (l.dx || 0) : 0),
+      l.y,
+      anchor.z + (mini ? (l.dz || 0) : 0)
+    ).project(camera);
+    const visible = projV.z < 1 && Math.abs(projV.x) < 1.15 && Math.abs(projV.y) < 1.2;
+    if (!visible) { el.style.display = 'none'; continue; }
+    el.style.display = 'flex';
+    el.classList.toggle('mini', mini);
+    el.style.left = ((projV.x * 0.5 + 0.5) * innerWidth) + 'px';
+    el.style.top = ((-projV.y * 0.5 + 0.5) * innerHeight) + 'px';
+    const st = STATUS[dotStatus];
+    el.querySelector('i').style.background = st.css;
+    el.querySelector('i').style.color = st.css;
+    el.querySelector('span').textContent = mini ? l.freq : l.text;
+    el.querySelector('em').textContent = mini ? '' : labelTip(tipDev);
+  }
+}
+
+function labelTip(d) {
+  if (d.status === 'offline') return '离线';
+  if (d.status === 'standby') return '待机';
+  if (d.status === 'alarm') return '告警';
+  if (d.status === 'warning') return '预警';
+  if (d.type === 'rack' && d.tx && Number(d.tx.power) > 0) {
+    const p = Number(d.tx.power);
+    return p >= 1000 ? fmt(p / 1000, 1) + 'kW' : fmt(p, 0) + 'W';
+  }
+  const L = d.live;
+  if (!L) return '';
+  if (d.type === 'pdu') return fmt(L.voltage_ab, 0) + 'V';
+  if (d.type === 'battery') return fmt(live.ups && live.ups.battery_voltage, 1) + 'V';
+  if (d.type === 'rack') return fmt(L.temperature) + '℃';
+  return '';
+}
+
+/* ============================================================ 数据接入 */
+const getJSON = (url, signal) => fetch(url, { signal, cache: 'no-store' })
+  .then(r => r.ok ? r.json() : null).catch(() => null);
+
+function mapSensors(list) {
+  live.sensors = (Array.isArray(list) ? list : []).map(d => {
+    const L = d.latest || {};
+    return {
+      id: d.id, name: d.name, station: d.station, online: !!d.online,
+      temperature: L.temperature, humidity: L.humidity,
+      pm25: L.pm25, pm10: L.pm10, voc: L.voc, time: L.received_at,
+    };
+  });
+
+  /* 发射机机柜：按「频率+主/备」匹配对应环境传感器，没有传感器的机柜显示 -- */
+  for (const d of devices) {
+    if (d.type !== 'rack') continue;
+    const re = new RegExp('^' + d.freq + d.role);
+    const s = live.sensors.find(x => re.test(String(x.name || '')));
+    d._sensor = s || null;
+    d.live = s
+      ? { temperature: s.temperature, humidity: s.humidity, pm25: s.pm25, pm10: s.pm10, voc: s.voc, time: s.time }
+      : null;
+  }
+
+  const on = live.sensors.filter(s => s.online && s.temperature != null);
+  if (on.length) {
+    const avg = k => on.reduce((a, s) => a + (Number(s[k]) || 0), 0) / on.length;
+    env.humidity = avg('humidity');
+    env.temp = avg('temperature');
+  }
+}
+
+function mapPower(list) {
+  live.power = Array.isArray(list) ? list : [];
+  const cabs = live.power.filter(p => p.type === 'cabinet');
+  const pick = k => cabs.find(c => String(c.name || '').includes(k));
+  [['pdu1', pick('稳压柜1')], ['pdu2', pick('稳压柜2')]].forEach(([id, c]) => {
+    const d = byId.get(id); if (d) d.live = c || null;
+  });
+  // 3D 电池组与右侧电池卡片都展示 UPS 蓄电池（不是发电机启动电池）
+  live.ups = live.power.find(p => p.type === 'ups') || null;
+  const b = byId.get('batt');
+  if (b) b.live = live.ups ? { time: live.ups.time } : null;
+}
+
+function mapAc(data) {
+  live.acs = data && data.acs ? Object.values(data.acs) : [];
+}
+
+function mapTransmitters(data) {
+  live.transmitters = (data && data.transmitters) || [];
+  for (const d of devices) {
+    if (d.type !== 'rack') continue;
+    d.tx = live.transmitters.find(t =>
+      String(t.freq) === String(d.freq) && t.role === d.role) || null;
+  }
+}
+
+// 3D 只反映当前台站本机房的数据：其它台站、或来源明确写着“象山URM/象山台”的外站告警
+// 不参与设备着色（上游 105 会把部分象山 URM 设备的台站标成宁波中波台）
+function isTwinAlertForStation(a) {
+  const cur = TWIN_STATIONS[stationIndex];
+  if (a.station && a.station !== cur) return false;
+  const text = `${a.source || ''} ${a.description || ''}`;
+  if (cur !== '象山台' && /象山URM|象山台/.test(text)) return false;
+  return true;
+}
+
+function mapAlerts(data) {
+  live.alerts = (data && data.alerts) || [];
+  devices.forEach(d => { d._alertAlarm = false; d._alertText = ''; });
+  for (const a of live.alerts.filter(x => !x.confirmed && x.status !== '恢复' && isTwinAlertForStation(x))) {
+    const text = `${a.source || ''} ${a.description || ''} ${a.type || ''}`;
+    const freq = TX_FREQS.find(f => text.includes(f));
+    if (freq) {
+      const role = /备/.test(text) ? 'b' : 'm';
+      const d = byId.get(`tx-${freq}-${role}`) || byId.get(`tx-${freq}-m`);
+      if (d) { d._alertAlarm = true; d._alertText = a.description || a.type || ''; }
+    } else if (/配电|电力|缺相|电压/.test(text)) {
+      ['pdu1', 'pdu2'].forEach(id => {
+        const d = byId.get(id);
+        if (d) { d._alertAlarm = true; d._alertText = d._alertText || a.description; }
+      });
+    } else if (/UPS|蓄电池/.test(text) || (/电池/.test(text) && !/发电机/.test(text))) {
+      const d = byId.get('batt');
+      if (d) { d._alertAlarm = true; d._alertText = a.description; }
+    }
+  }
+}
+
+/* ---------- 全量数据区渲染 ---------- */
+const emptyRow = t => `<div class="dc off"><div class="h">${t}</div></div>`;
+const dotOf = on => on ? '#35e0c2' : '#5b7089';
+
+function renderSensors() {
+  const list = live.sensors;
+  $('#envCount').textContent = `${list.filter(s => s.online).length}/${list.length} ONLINE`;
+  $('#secEnv').innerHTML = list.length ? list.map(s => {
+    const c = dotOf(s.online);
+    return `<div class="dc ${s.online ? '' : 'off'}">
+      <div class="h"><span class="dot" style="background:${c};color:${c}"></span>${esc(s.name)}
+        <span class="tm">${esc(s.time || '--')}</span></div>
+      <div class="v"><b>${fmt(s.temperature)} ℃</b><span>${fmt(s.humidity)} %RH</span></div>
+      <div class="k"><span>PM2.5 <b>${fmt(s.pm25, 0)}</b></span>
+        <span>PM10 <b>${fmt(s.pm10, 0)}</b></span><span>VOC <b>${fmt(s.voc, 0)}</b></span></div>
+    </div>`;
+  }).join('') : emptyRow('暂无传感器数据');
+}
+
+function renderPower() {
+  const rows = live.power.map(p => {
+    const ups = p.type === 'ups';
+    const c = dotOf(p.online !== false);
+    return `<div class="dc ${p.online === false ? 'off' : ''}">
+      <div class="h"><span class="dot" style="background:${c};color:${c}"></span>${esc(p.name || p.device_id)}
+        <span class="tm">${esc(String(p.time || '').slice(11) || '--')}</span></div>
+      ${ups
+        ? `<div class="v"><b>${fmt(p.voltage_a)} / ${fmt(p.voltage_b)} / ${fmt(p.voltage_c)} V</b><em>相电压</em></div>
+           <div class="k"><span>相电流 <b>${fmt(p.current_a)} / ${fmt(p.current_b)} / ${fmt(p.current_c)} A</b></span></div>
+           <div class="k"><span>负载 <b>${fmt(p.load_a, 0)} / ${fmt(p.load_b, 0)} / ${fmt(p.load_c, 0)} %</b></span></div>`
+        : `<div class="v"><b>${fmt(p.voltage_a)} / ${fmt(p.voltage_b)} / ${fmt(p.voltage_c)} V</b><em>相电压</em></div>
+           <div class="k"><span>线电压 <b>${fmt(p.voltage_ab)} / ${fmt(p.voltage_bc)} / ${fmt(p.voltage_ca)}</b></span></div>
+           <div class="k"><span>电流 <b>${fmt(p.current_a)} / ${fmt(p.current_b)} / ${fmt(p.current_c)} A</b></span></div>`}
+    </div>`;
+  });
+  $('#secPower').innerHTML = rows.length ? rows.join('') : emptyRow('暂无配电数据');
+}
+
+function renderAc() {
+  const acs = live.acs;
+  const on = acs.filter(a => String(a.state || '').toLowerCase() !== 'off').length;
+  $('#acCount').textContent = `${on}/${acs.length} 运行`;
+  $('#secAc').innerHTML = acs.length ? acs.map(a => {
+    const st = String(a.state || '').toLowerCase();
+    const off = st === 'off';
+    const c = dotOf(!off);
+    return `<div class="dc ${off ? 'off' : ''}">
+      <div class="h"><span class="dot" style="background:${c};color:${c}"></span>${esc(a.name)}
+        <span class="tm">${esc(AC_TEXT[st] || a.state || '--')}</span></div>
+      <div class="v"><b>${fmt(a.current_temp, 0)} ℃</b><span>设定 ${fmt(a.target_temp, 0)} ℃ · ${esc(a.fan_mode || '--')}</span></div>
+    </div>`;
+  }).join('') : emptyRow('暂无空调数据');
+}
+
+function renderBattery() {
+  const u = live.ups;
+  if (!u) {
+    $('#battCount').textContent = '0 组';
+    $('#secBatt').innerHTML = emptyRow('暂无 UPS 电池数据');
+    return;
+  }
+  const cap = Number(u.battery_capacity);
+  const v = Number(u.battery_voltage);
+  const bad = u.online === false || (isFinite(cap) && cap < 50)
+    || (isFinite(v) && v > 0 && (v < 180 || v > 260));
+  const c = dotOf(!bad);
+  $('#battCount').textContent = '1 组';
+  $('#secBatt').innerHTML = `<div class="dc ${u.online === false ? 'off' : ''}">
+    <div class="h"><span class="dot" style="background:${c};color:${c}"></span>${esc(u.name || 'UPS 蓄电池')}
+      <span class="tm">${esc(String(u.time || '').slice(11) || '--')}</span></div>
+    <div class="v"><b>${fmt(u.battery_voltage, 1)} V</b><span>剩余 ${fmt(u.battery_capacity, 0)}% · 电流 ${fmt(u.battery_current, 1)} A</span></div>
+    <div class="k"><span>负载 A/B/C <b>${fmt(u.load_a, 0)} / ${fmt(u.load_b, 0)} / ${fmt(u.load_c, 0)} %</b></span></div>
+  </div>`;
+}
+
+function refreshLiveUI() {
+  devices.forEach(d => {
+    if (d._drill) return;
+    d.status = statusOf(d);
+    applyStatus(d);
+  });
+  refreshKpis();
+  renderDevList();
+  renderDetail();
+  renderSensors();
+  renderPower();
+  renderAc();
+  renderBattery();
+  renderEvents();
+}
+
+async function pullAll() {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 9000);
+  const [dev, pw, ac, al, st, rt, txs] = await Promise.all([
+    getJSON('/api/env/devices', ctrl.signal),
+    getJSON('/api/env/power', ctrl.signal),
+    getJSON('/api/env/ac', ctrl.signal),
+    getJSON('/api/alerts/center?limit=60', ctrl.signal),
+    getJSON('/api/stations', ctrl.signal),
+    getJSON('/api/realtime', ctrl.signal),
+    getJSON('/api/transmitter?station=' + encodeURIComponent(TWIN_STATIONS[stationIndex]), ctrl.signal),
+  ]);
+  clearTimeout(timer);
+
+  const ok = !!(dev || pw || al || txs);
+  if (ok) {
+    lastUpdate = nowTime();
+    mapSensors(dev);
+    mapPower(pw);
+    mapAc(ac);
+    mapAlerts(al);
+    mapTransmitters(txs);
+    live.stations = st;
+
+    /* dev 接口失败时退化用 realtime 的传感器数据 */
+    if (!live.sensors.length && rt && rt.data && Array.isArray(rt.data['传感器'])) {
+      mapSensors(rt.data['传感器'].map((s, i) => ({
+        id: s['设备编号'] ?? i, name: s['名称'], station: s['机房'], online: s['在线'] !== false,
+        latest: { temperature: s['温度'], humidity: s['湿度'], pm25: s['PM2.5'], pm10: s['PM10'], voc: s['VOC'], received_at: s['时间'] },
+      })));
+    }
+    if (rt && rt.data && typeof rt.data['环境平均温度'] === 'number') env.temp = rt.data['环境平均温度'];
+  }
+  setPill(ok);
+  refreshLiveUI();
+}
+
+/* ============================================================ 趋势推进 */
+let uiClock = 0;
+function simulate(dt) {
+  uiClock += dt;
+  if (uiClock < 2) return;
+  uiClock = 0;
+  if (env.temp != null) { tempHist.push(env.temp); tempHist.shift(); }
+  const sv = $('#sparkVal');
+  if (sv) sv.textContent = env.temp == null ? '--' : env.temp.toFixed(1) + ' ℃';
+  drawSpark();
+}
+
+/* ============================================================ 渲染循环 */
+let lastT = performance.now();
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min((now - lastT) / 1000, 0.06);
+  lastT = now;
+  const t = now / 1000;
+
+  if (camTween) {
+    controls.autoRotate = false;
+    camTween.t += dt / camTween.dur;
+    const k = 1 - Math.pow(1 - Math.min(camTween.t, 1), 3);
+    camera.position.lerpVectors(camTween.p0, camTween.p1, k);
+    controls.target.lerpVectors(camTween.t0, camTween.t1, k);
+    if (camTween.t >= 1) {
+      camTween = null;
+      controls.autoRotate = autoRotateOn;
+    }
+  } else {
+    controls.autoRotate = autoRotateOn;
+  }
+
+  controls.update();
+
+  /* 设备动效 */
+  if (frame % 4 === 0) {
+    for (const d of devices) {
+      const v = views.get(d.id);
+      if (!v) continue;
+      if (v.leds && v.leds.length) {
+        const k = d.type === 'battery' ? 0.7 : 1;   // 电池单体面积大，压低一点避免红灯泛粉
+        v.leds.forEach((m, i) => {
+          let ei;
+          if (d.status === 'normal') ei = 0.95 + Math.abs(Math.sin(t * 1.6 + i * 0.9)) * 0.75;
+          else if (d.status === 'standby' || d.status === 'offline') ei = 0.25;
+          else if (d.status === 'warning') ei = (0.95 + 0.45 * Math.abs(Math.sin(t * 2.6 + i * 0.35))) * k;  // 黄灯缓闪
+          else ei = (0.9 + 0.7 * Math.abs(Math.sin(t * 7 + i * 0.6))) * k;                                    // 红灯急闪
+          m.material.emissiveIntensity = ei;
+        });
+      }
+      if (v.glow) {
+        const gb = v.glow.userData.base || 0;
+        v.glow.material.opacity = gb * (0.65 + 0.35 * Math.abs(Math.sin(t * 2.2)));
+      }
+      if (v.aura) {
+        v.aura.material.opacity = (v.aura.userData.base || 0) * (0.55 + 0.45 * Math.sin(t * 3.2));
+      }
+    }
+  }
+
+  /* 场景点缀 */
+  radarSweep.rotation.z = t * 0.55;
+  dust.rotation.y = t * 0.012;
+  selRing.material.opacity = 0.5 + 0.35 * Math.sin(t * 3.4);
+  const sp = 1 + Math.sin(t * 3.4) * 0.04;
+  const selDev = byId.get(selectedId);
+  if (selDev) {
+    const baseR = AURA_R[selDev.type] + 0.25;
+    selRing.scale.set(baseR / 1.16 * sp, baseR / 1.16 * sp, 1);
+  }
+
+  simulate(dt);
+  renderer.render(scene, camera);
+  updateLabels();
+  frame++;
+}
+
+/* ============================================================ 启动 */
+function clock() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  $('#clock').textContent =
+    `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+setInterval(clock, 1000);
+clock();
+
+renderTabs();
+renderDevList();
+refreshKpis();
+renderDetail();
+applyStatus(byId.get('batt'));
+
+logEvent('ok', `3D 看板加载完成 · ${devices.length} 个设备模型已就绪`);
+logEvent('info', '台站互联数据总线连接中…');
+
+animate(performance.now());
+flyTo(HOME_POS, HOME_TGT, 2.4);
+pullAll();
+setInterval(pullAll, 15000);
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+/* ---------- 左右侧栏收起 / 展开 ---------- */
+(function initPanelCollapse(){
+  const KEY = s => 'twin_' + s + '_collapsed';
+  function apply(side, collapsed){
+    const panel = document.querySelector('.panel.' + side);
+    const exp = document.getElementById(side === 'left' ? 'expandLeft' : 'expandRight');
+    if (!panel || !exp) return;
+    panel.classList.toggle('hidden', collapsed);
+    exp.classList.toggle('show', collapsed);
+    try { localStorage.setItem(KEY(side), collapsed ? '1' : '0'); } catch(e) {}
+  }
+  const cl = document.getElementById('collapseLeft');
+  const cr = document.getElementById('collapseRight');
+  const el = document.getElementById('expandLeft');
+  const er = document.getElementById('expandRight');
+  if (cl) cl.onclick = () => apply('left', true);
+  if (cr) cr.onclick = () => apply('right', true);
+  if (el) el.onclick = () => apply('left', false);
+  if (er) er.onclick = () => apply('right', false);
+  let l = false, r = false;
+  try {
+    l = localStorage.getItem(KEY('left')) === '1';
+    r = localStorage.getItem(KEY('right')) === '1';
+  } catch(e) {}
+  apply('left', l);
+  apply('right', r);
+})();
+</script>
+</body>
+</html>

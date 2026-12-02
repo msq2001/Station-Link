@@ -1,0 +1,37 @@
+# 环境变量（含密钥，勿入库；模板见 .env.example）
+.env
+.env.*
+!.env.example
+
+# Python
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# 运行时数据（含生产库、聊天记录，勿入库）
+data/
+
+# 依赖
+client/node_modules/
+
+# 构建产物
+client/android/app/build/
+client/android/build/
+client/android/.gradle/
+client/android/local.properties
+client/android/app/src/main/assets/
+client/ios/App/App/public/
+client/ios/App/Pods/
+client/ios/App/DerivedData/
+*.apk
+*.aab
+*.ipa
+
+# 系统 / 临时 / 截图
+.DS_Store
+.screenshots/
+.trae-html-share-packages/
+*.log
+tmp/
+twin-*.png

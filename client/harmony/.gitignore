@@ -1,0 +1,12 @@
+/node_modules
+/oh_modules
+/local.properties
+/.idea
+/.hvigor
+/.clangd
+/.clang-format
+/.clang-tidy
+/.appanalyzer
+**/build
+**/.test
+**/oh_modules

@@ -1,0 +1,20 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "台站互联鸿蒙客户端"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "台站互联主入口"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "台站互联"
+    },
+    {
+      "name": "reason_mic",
+      "value": "用于实时对讲和小智语音对话的录音"
+    }
+  ]
+}

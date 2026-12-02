@@ -1,0 +1,11 @@
+{
+  "modelVersion": "5.0.0",
+  "name": "station-link-harmony",
+  "version": "1.0.0",
+  "description": "台站互联 HarmonyOS 客户端（ArkWeb 内嵌 145 控制台）",
+  "main": "",
+  "author": "",
+  "license": "Apache-2.0",
+  "dependencies": {},
+  "devDependencies": {}
+}

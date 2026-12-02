@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>仪表巡检 · 台站互联</title>
+<style>
+  :root{
+    --bg:#0a1018; --card:#121b27; --line:#223043; --tx:#e8eef8; --sub:#8fa3bd;
+    --acc:#3b82f6; --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444; --off:#64748b;
+    --r:12px;
+  }
+  *{box-sizing:border-box;margin:0}
+  body{background:var(--bg);color:var(--tx);font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;font-size:14px}
+  button{font-family:inherit;cursor:pointer}
+  ::-webkit-scrollbar{width:8px;height:8px}
+  ::-webkit-scrollbar-thumb{background:#2a3a50;border-radius:4px}
+
+  .page{min-height:100vh;display:flex;flex-direction:column}
+  .top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+    padding:12px 18px;background:rgba(10,16,24,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  .brand{display:flex;align-items:center;gap:10px;min-width:200px}
+  .brand .mark{width:6px;height:34px;border-radius:3px;background:linear-gradient(180deg,#35e0c2,#3b82f6)}
+  .brand h1{font-size:17px;letter-spacing:.5px}
+  .brand p{font-size:11px;color:var(--sub);margin-top:2px}
+  .chips{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1}
+  .chip{font-size:12px;color:var(--sub);background:#0e1723;border:1px solid var(--line);
+    padding:4px 10px;border-radius:999px;white-space:nowrap}
+  .chip.on{color:#0a1018;background:var(--ok);border-color:var(--ok);font-weight:600}
+  .chip.off{color:#cbd5e1;background:#334155;border-color:#334155;font-weight:600}
+  .chip.err{color:#fecaca;background:#3f1d22;border-color:#7f1d1d}
+  .tools{display:flex;align-items:center;gap:10px}
+  .switch{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);user-select:none}
+  .switch input{accent-color:var(--acc)}
+  .btn{background:#1b2a3d;color:var(--tx);border:1px solid var(--line);border-radius:8px;
+    padding:6px 14px;font-size:13px}
+  .btn:hover{background:#24384f}
+  .btn:active{transform:translateY(1px)}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(470px,1fr));gap:14px;padding:16px 18px 8px}
+  .empty{grid-column:1/-1;text-align:center;color:var(--sub);padding:60px 0}
+  .pair{background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+  .pair-hd{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)}
+  .pair-hd b{font-size:14px;letter-spacing:.3px}
+  .freq{font-size:11px;color:#7dd3fc;background:#0c2233;border:1px solid #164e63;border-radius:999px;padding:2px 8px}
+  .pair-hd .spacer{flex:1}
+  .roles{display:grid;grid-template-columns:1fr 1fr}
+  .role{padding:11px 13px;min-width:0;cursor:pointer;transition:background .15s}
+  .role:hover{background:#162334}
+  .role + .role{border-left:1px solid var(--line)}
+  .role-hd{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px}
+  .rtag{font-size:11px;color:var(--sub);background:#0e1723;border:1px solid var(--line);border-radius:5px;padding:1px 7px}
+  .pill{font-size:11px;border-radius:999px;padding:2px 8px;white-space:nowrap}
+  .pill.ok{color:#bbf7d0;background:#123222;border:1px solid #166534}
+  .pill.warn{color:#fde68a;background:#3a2a0c;border:1px solid #92400e}
+  .pill.bad{color:#fecaca;background:#3f1d22;border:1px solid #991b1b}
+  .pill.off{color:#cbd5e1;background:#1e293b;border:1px solid #334155}
+  .big{font-size:21px;font-weight:700;color:#67e8f9;line-height:1.15}
+  .big small{font-size:11px;color:var(--sub);font-weight:400;margin-left:3px}
+  .kvs{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:12px;color:var(--sub)}
+  .kvs b{color:var(--tx);font-weight:600}
+  .screen-grid{display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;margin-top:6px;font-size:12px}
+  .screen-grid span{color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .screen-grid b{color:#c7f9ff;font-weight:600}
+  .leds{display:flex;gap:10px;margin-top:7px;font-size:11px;color:var(--sub)}
+  .leds i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:3px}
+  .leds .g i{background:var(--ok)} .leds .r i{background:var(--bad)} .leds .o i{background:var(--off)}
+  .alerts{margin-top:7px;font-size:11px;color:#fbbf24;line-height:1.5;word-break:break-all}
+  .thumb{margin-top:8px;border-radius:8px;overflow:hidden;background:#000;border:1px solid #1b2a3d}
+  .thumb img{display:block;width:100%;height:96px;object-fit:cover}
+  .noimg{margin-top:8px;height:58px;border-radius:8px;border:1px dashed #24384f;color:#4b5f76;
+    display:flex;align-items:center;justify-content:center;font-size:11px}
+  .tm{margin-top:6px;font-size:10px;color:#5b7089;text-align:right}
+
+  .foot{padding:10px 18px 18px;color:#5b7089;font-size:11px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+
+  .modal{position:fixed;inset:0;background:rgba(2,6,12,.72);display:none;align-items:center;justify-content:center;z-index:30;padding:18px}
+  .modal.open{display:flex}
+  .sheet{width:min(1080px,96vw);max-height:92vh;background:var(--card);border:1px solid var(--line);
+    border-radius:14px;display:flex;flex-direction:column;overflow:hidden}
+  .sheet-hd{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
+    padding:14px 18px;border-bottom:1px solid var(--line)}
+  .sheet-hd h2{font-size:17px}
+  .sheet-hd p{font-size:12px;color:var(--sub);margin-top:3px}
+  .sheet-hd .x{background:none;border:0;color:var(--sub);font-size:22px;line-height:1}
+  .sheet-hd .x:hover{color:var(--tx)}
+  .sheet-bd{display:grid;grid-template-columns:46% 54%;gap:0;overflow:auto}
+  .m-left{padding:14px 16px;border-right:1px solid var(--line);min-width:0}
+  .m-img{border-radius:10px;overflow:hidden;background:#000;border:1px solid #1b2a3d}
+  .m-img img{display:block;width:100%;max-height:52vh;object-fit:contain}
+  .m-right{padding:14px 16px;min-width:0}
+  .m-right h3{font-size:12px;color:#7dd3fc;margin:12px 0 7px;letter-spacing:.5px}
+  .m-right h3:first-child{margin-top:0}
+  .reads{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}
+  .read{background:#0e1723;border:1px solid var(--line);border-radius:8px;padding:6px 9px}
+  .read span{display:block;font-size:10px;color:var(--sub)}
+  .read b{font-size:13px;font-weight:600;color:#c7f9ff;word-break:break-all}
+  .lights{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 10px;font-size:11px}
+  .light{display:flex;align-items:center;gap:5px;color:var(--sub);white-space:nowrap;overflow:hidden}
+  .light i{width:7px;height:7px;border-radius:50%;flex:0 0 auto}
+  .light.Green i{background:var(--ok)} .light.Red i{background:var(--bad)} .light.Off i{background:var(--off)}
+  .light.Red{color:#fecaca}
+  .alist{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+  .aitem{font-size:12px;color:#fbbf24;background:#2a2110;border:1px solid #713f12;border-radius:8px;padding:6px 9px;line-height:1.5}
+  .chart{background:#0e1723;border:1px solid var(--line);border-radius:8px;padding:8px}
+  .chart svg{display:block;width:100%;height:110px}
+  .chart-x{display:flex;justify-content:space-between;font-size:10px;color:#5b7089;margin-top:4px}
+  .hist table{width:100%;border-collapse:collapse;font-size:11px}
+  .hist th,.hist td{padding:5px 6px;border-bottom:1px solid #1b2a3d;text-align:left;white-space:nowrap}
+  .hist th{color:var(--sub);font-weight:500;position:sticky;top:0;background:var(--card)}
+  .muted{color:var(--sub);font-size:12px}
+  @media (max-width:760px){
+    .grid{grid-template-columns:1fr;padding:12px}
+    .sheet-bd{grid-template-columns:1fr}
+    .m-left{border-right:0;border-bottom:1px solid var(--line)}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div class="brand">
+      <div class="mark"></div>
+      <div><h1>仪表巡检</h1><p>数据源 192.168.11.69 · 独立页面</p></div>
+    </div>
+    <div class="chips" id="chips"><span class="chip">加载中…</span></div>
+    <div class="tools">
+      <label class="switch"><input type="checkbox" id="autoChk" checked> 自动刷新</label>
+      <button class="btn" id="btnRefresh">刷新</button>
+    </div>
+  </header>
+  <main class="grid" id="grid"><div class="empty">加载中…</div></main>
+  <footer class="foot">
+    <span id="footLeft">--</span>
+    <span>实时接口 3 秒刷新 · 全量校准 30 秒 · 图片经 145 代理</span>
+  </footer>
+</div>
+
+<div class="modal" id="modal" aria-hidden="true">
+  <div class="sheet">
+    <div class="sheet-hd">
+      <div><h2 id="mTitle">设备</h2><p id="mSub">--</p></div>
+      <button class="x" id="mClose" title="关闭">×</button>
+    </div>
+    <div class="sheet-bd">
+      <div class="m-left">
+        <div class="m-img" id="mImgWrap"></div>
+        <div class="alist" id="mAlerts"></div>
+      </div>
+      <div class="m-right">
+        <h3>识别读数</h3><div class="reads" id="mReadings"></div>
+        <h3>指示灯</h3><div class="lights" id="mLights"></div>
+        <h3>历史趋势</h3><div class="chart" id="mChart"></div>
+        <h3>历史记录</h3><div class="hist" id="mHist"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => (
+  {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = (v, n = 0) => (v == null || v === '' || !isFinite(Number(v))) ? '--' : Number(v).toFixed(n);
+const FREQ_ORDER = ['540','1323','612','711','1134','1521','1251','801'];
+
+const S = {
+  devices: {}, pairs: [], config: null, status: null, queue: null,
+  liveBusy: false, lastFp: '', timers: {},
+  current: null, updated: null,
+  auto: localStorage.getItem('inspect_auto') !== '0',
+};
+
+function imgUrl(u) {
+  if (!u) return '';
+  if (/^https?:/i.test(u)) return u;
+  const path = u.startsWith('/captures/') || u.startsWith('/uploads/') ? u : '/captures/' + u;
+  return '/api/inspect/img?path=' + encodeURIComponent(path);
+}
+
+function pct(v) { return fmt(v, 2); }
+
+function baseOf(name) { return String(name || '').replace(/\s*\((主机|备机)\)\s*$/, '').trim(); }
+function isBackup(name) { return /备机/.test(name || ''); }
+function freqOf(base) { const m = String(base).match(/(\d{3,4})/); return m ? m[1] : ''; }
+
+function lightStat(lights) {
+  let g = 0, r = 0, o = 0;
+  const reds = [];
+  Object.entries(lights || {}).forEach(([k, v]) => {
+    if (v === 'Red') { r++; reds.push(k); }
+    else if (v === 'Green') g++;
+    else o++;
+  });
+  return { g, r, o, total: g + r + o, reds };
+}
+
+function alertText(a) {
+  if (typeof a === 'string') return a;
+  return a && (a.message || a.text || a.desc || a.description) || JSON.stringify(a);
+}
+
+function powerOf(d) {
+  if (!d) return { text: '--', unit: '' };
+  const c = d.collector_data || {}, res = d.results || {};
+  if (res.type === 'screen') {
+    const v = (res.ai_parsed_result || {})['入射功率'];
+    if (v) return { text: v, unit: '' };
+  }
+  if (Number(c.power) > 0) {
+    return { text: c.power_display ? String(c.power_display).replace(/\s*kW$/i, '') : fmt(c.power / 1000, 2),
+             unit: 'kW' };
+  }
+  if (res.power && Number(res.power.value) > 0) return { text: fmt(res.power.value, 2), unit: 'kW' };
+  return { text: '0', unit: 'W' };
+}
+
+function kvOf(d) {
+  if (!d) return [];
+  const c = d.collector_data || {}, res = d.results || {};
+  if (res.type === 'screen') {
+    return [['反射', (res.ai_parsed_result || {})['反射功率'] || '--'],
+            ['电压', (res.ai_parsed_result || {})['电源电压'] || '--'],
+            ['电流', (res.ai_parsed_result || {})['电源电流'] || '--']];
+  }
+  const v = res.voltage && res.voltage.value != null ? pct(res.voltage.value) + ' V'
+    : (c.voltage != null ? fmt(c.voltage, 1) + ' V' : '--');
+  const i = res.current && res.current.value != null ? pct(res.current.value) + ' A'
+    : (c.current != null ? fmt(c.current, 1) + ' A' : '--');
+  const rf = c.reflect_power != null ? fmt(c.reflect_power, 0) + ' W' : '--';
+  return [['反射', rf], ['电压', v], ['电流', i]];
+}
+
+function stateOf(d) {
+  if (!d) return { k: 'off', t: '无数据' };
+  const c = d.collector_data || {}, res = d.results || {};
+  const st = String(c.status || '').toLowerCase();
+  const alerts = d.alerts || [];
+  const ls = lightStat(res.lights);
+  if (st === 'offline') return { k: 'off', t: '离线' };
+  if (ls.r > 0) return { k: 'bad', t: '红灯 ' + ls.r };
+  if (alerts.length) return { k: 'warn', t: '告警 ' + alerts.length };
+  if (!Object.keys(res).length) return { k: 'off', t: '无识别数据' };
+  if (st && st !== 'normal') return { k: 'warn', t: c.status };
+  return { k: 'ok', t: '正常' };
+}
+const RANK = { ok: 0, off: 1, warn: 2, bad: 3 };
+function worst(a, b) { return (RANK[a.k] >= RANK[b.k]) ? a : b; }
+
+function roleHtml(label, d) {
+  if (!d) return `<div class="role"><div class="role-hd"><span class="rtag">${isBackup(label) ? '备机' : '主机'}</span>
+    <span class="pill off">无数据</span></div><div class="big">--</div></div>`;
+  const st = stateOf(d);
+  const res = d.results || {};
+  const p = powerOf(d);
+  const kvs = kvOf(d);
+  const ls = lightStat(res.lights);
+  const alerts = (d.alerts || []).map(alertText);
+  const img = imgUrl(d.image_url || res.image_url || '');
+  const isScreen = res.type === 'screen';
+  const ai = res.ai_parsed_result || {};
+  const screenExtra = isScreen ? [
+    ['载频', ai['载频']], ['调幅度', ai['调幅度']],
+    ['故障', ai['故障显示']], ['开关机', [ai['开机时间'], ai['关机时间']].filter(Boolean).join(' / ')],
+  ].filter(([, v]) => v) : [];
+  return `<div class="role" data-label="${esc(label)}">
+    <div class="role-hd"><span class="rtag">${isBackup(label) ? '备机' : '主机'}</span>
+      <span class="pill ${st.k}">${esc(st.t)}</span></div>
+    <div class="big">${esc(p.text)}<small>${esc(p.unit)}</small></div>
+    <div class="kvs">${kvs.map(([k, v]) => `<span>${k} <b>${esc(v)}</b></span>`).join('')}</div>
+    ${screenExtra.length ? `<div class="screen-grid">${screenExtra.map(([k, v]) =>
+        `<span>${k}</span><b>${esc(v)}</b>`).join('')}</div>` : ''}
+    ${ls.total ? `<div class="leds">
+      <span class="g"><i></i>${ls.g}</span><span class="r"><i></i>${ls.r}</span><span class="o"><i></i>${ls.o}</span>
+      ${ls.reds.length ? `<span style="color:#fca5a5">${esc(ls.reds.slice(0, 3).join('、'))}</span>` : ''}
+    </div>` : ''}
+    ${alerts.length ? `<div class="alerts">${esc(alerts.slice(0, 2).join('；'))}</div>` : ''}
+    ${img ? `<div class="thumb"><img loading="lazy" src="${img}&v=${encodeURIComponent(d.timestamp || '')}" alt=""></div>`
+          : `<div class="noimg">无抓拍图</div>`}
+    <div class="tm">${esc(d.timestamp || (d.collector_data && d.collector_data.created_at) || '')}</div>
+  </div>`;
+}
+
+function buildPairs(devices) {
+  const map = new Map();
+  Object.entries(devices || {}).forEach(([label, d]) => {
+    const base = baseOf(label);
+    if (!map.has(base)) map.set(base, { base, main: null, backup: null });
+    const p = map.get(base);
+    const item = Object.assign({ _label: label }, d);
+    if (isBackup(label)) p.backup = { label, d: item };
+    else p.main = { label, d: item };
+  });
+  const idx = b => { const i = FREQ_ORDER.indexOf(freqOf(b)); return i < 0 ? 99 : i; };
+  return [...map.values()].sort((a, b) => idx(a.base) - idx(b.base) || a.base.localeCompare(b.base));
+}
+
+function renderChips() {
+  const st = S.status || {};
+  const n = S.queue && Array.isArray(S.queue.queue) ? S.queue.queue.length : 0;
+  const run = !!st.is_running;
+  const parts = [
+    `<span class="chip ${run ? 'on' : 'off'}">${run ? '运行中' : '已停止'}</span>`,
+    `<span class="chip">相机 ${st.current_camera != null ? esc(st.current_camera) : '-'} · 预设 ${esc(st.current_preset_name || st.current_preset || '-')}</span>`,
+    `<span class="chip">${esc(st.schedule_enabled ? (st.schedule_message || '按时段巡检') : '未启用时段')}</span>`,
+    `<span class="chip">待巡检 ${n}</span>`,
+  ];
+  if (S.updated) parts.push(`<span class="chip">更新 ${esc(S.updated)}</span>`);
+  $('#chips').innerHTML = parts.join('');
+}
+
+function nowTime() {
+  return new Date().toLocaleTimeString('zh-CN', { hour12: false });
+}
+
+function updateFoot() {
+  const total = Object.keys(S.devices).length;
+  const s = S.pairs.map(p => worst(stateOf(p.main && p.main.d), stateOf(p.backup && p.backup.d)));
+  const bad = s.filter(x => x.k === 'bad').length;
+  const warn = s.filter(x => x.k === 'warn').length;
+  $('#footLeft').textContent = `共 ${total} 台 · ${S.pairs.length} 组 · 告警 ${bad} 组 · 预警 ${warn} 组`;
+}
+
+function renderGrid() {
+  const pairs = S.pairs;
+  if (!pairs.length) {
+    $('#grid').innerHTML = '<div class="empty">暂无巡检数据</div>';
+    return;
+  }
+  $('#grid').innerHTML = pairs.map(p => {
+    const m = p.main, b = p.backup;
+    const s1 = stateOf(m && m.d), s2 = stateOf(b && b.d);
+    const overall = worst(s1, s2);
+    return `<section class="pair">
+      <div class="pair-hd"><b>${esc(p.base)}</b>
+        ${freqOf(p.base) ? `<span class="freq">${esc(freqOf(p.base))} kHz</span>` : ''}
+        <span class="spacer"></span>
+        <span class="pill ${overall.k}">${esc(overall.t)}</span></div>
+      <div class="roles">
+        ${roleHtml(m ? m.label : p.base + ' (主机)', m && m.d)}
+        ${roleHtml(b ? b.label : p.base + ' (备机)', b && b.d)}
+      </div>
+    </section>`;
+  }).join('');
+  $('#grid').querySelectorAll('.role[data-label]').forEach(el => {
+    el.onclick = () => openDevice(el.dataset.label);
+  });
+}
+
+async function getJSON(url) {
+  const r = await fetch(url, { cache: 'no-store' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+
+async function loadConfig() {
+  try { S.config = await getJSON('/api/inspect/config'); } catch (e) { S.config = null; }
+}
+
+async function loadStatus() {
+  const [st, q] = await Promise.all([
+    getJSON('/api/inspect/status'),
+    getJSON('/api/inspect/pending_queue').catch(() => ({ queue: [] })),
+  ]);
+  if (st && st.status === 'error') throw new Error(st.message || '巡检服务异常');
+  S.status = st;
+  S.queue = q;
+  S.updated = nowTime();
+  renderChips();
+}
+
+async function loadDevices() {
+  const dv = await getJSON('/api/inspect/all_device_latest');
+  if (dv && dv.status === 'error') throw new Error(dv.message || '巡检服务异常');
+  S.devices = (dv && dv.devices) || {};
+  S.pairs = buildPairs(S.devices);
+  S.updated = nowTime();
+  renderGrid();
+  renderChips();
+  updateFoot();
+}
+
+// 11.69 实时接口 /api/latest_data：每次巡检完成返回一条最新识别结果
+function resolveLabel(cameraId, presetId) {
+  const cams = (S.config && S.config.cameras) || [];
+  const cam = cams[Number(cameraId) - 1];
+  const preset = cam && (cam.presets || []).find(p => Number(p.id) === Number(presetId));
+  if (!preset) return null;
+  const m = String(preset.name || '').match(/(\d{3,4})\s*(主|备)/);
+  if (!m) return null;
+  const freq = m[1], backup = m[2] === '备';
+  for (const label of Object.keys(S.devices)) {
+    if (!label.includes(freq)) continue;
+    if (backup !== /备机/.test(label)) continue;
+    return label;
+  }
+  return null;
+}
+
+function applyLive(data) {
+  const res = (data && data.results) || {};
+  const label = resolveLabel(res.camera_id, res.preset_id);
+  if (!label || !S.devices[label]) return;
+  const d = S.devices[label];
+  if (data.timestamp && data.timestamp === d.timestamp) return;
+  d.timestamp = data.timestamp || d.timestamp;
+  if (data.image_url) d.image_url = data.image_url;
+  d.results = res;
+  S.updated = nowTime();
+  if (S.current === label) refreshModalLive(d);
+  renderGrid();
+  renderChips();
+  updateFoot();
+}
+
+async function pollLive() {
+  if (S.liveBusy) return;
+  S.liveBusy = true;
+  try {
+    const data = await getJSON('/api/inspect/latest_data');
+    if (!data || data.status === 'error') return;
+    const fp = `${data.filename || ''}|${data.timestamp || ''}`;
+    if (fp === S.lastFp) return;
+    S.lastFp = fp;
+    applyLive(data);
+  } catch (e) {
+    /* 单次实时请求失败不打断页面 */
+  } finally {
+    S.liveBusy = false;
+  }
+}
+
+function startPolling() {
+  stopPolling();
+  if (!S.auto) return;
+  S.timers.live = setInterval(pollLive, 3000);
+  S.timers.status = setInterval(() => loadStatus().catch(() => {}), 5000);
+  S.timers.full = setInterval(() => loadDevices().catch(() => {}), 30000);
+}
+
+function stopPolling() {
+  Object.values(S.timers).forEach(t => clearInterval(t));
+  S.timers = {};
+}
+
+async function boot() {
+  await loadConfig();
+  try {
+    await Promise.all([loadStatus(), loadDevices()]);
+  } catch (e) {
+    $('#chips').innerHTML = `<span class="chip err">巡检服务不可达：${esc(e.message)}</span>`;
+    $('#footLeft').textContent = '最后刷新失败';
+  }
+  startPolling();
+}
+
+function readRows(d) {
+  const res = d.results || {};
+  const rows = [];
+  const p = powerOf(d);
+  rows.push(['入射功率', p.text + (p.unit ? ' ' + p.unit : '')]);
+  if (res.type === 'screen') {
+    Object.entries(res.ai_parsed_result || {}).forEach(([k, v]) => { if (v) rows.push([k, v]); });
+  } else {
+    kvOf(d).forEach(([k, v]) => rows.push([k, v]));
+    if (res.panel_status) rows.push(['面板状态', res.panel_status]);
+    if (res.type) rows.push(['识别类型', res.type]);
+  }
+  return rows;
+}
+
+function renderHistory(records) {
+  const list = (records || []).filter(Boolean);
+  if (!list.length) {
+    $('#mChart').innerHTML = '<div class="muted">暂无历史记录</div>';
+    $('#mHist').innerHTML = '';
+    return;
+  }
+  const chrono = list.slice().reverse();
+  const vals = chrono.map(r => {
+    const v = parseFloat(String(r.power != null ? r.power : '').replace(/[^\d.-]/g, ''));
+    return isFinite(v) ? v : null;
+  });
+  const nums = vals.filter(v => v != null);
+  let svg = '<div class="muted">功率数据不足</div>';
+  if (nums.length > 1) {
+    const w = 620, h = 110, pad = 8;
+    const min = Math.min(...nums), max = Math.max(...nums), span = (max - min) || 1;
+    const pts = [];
+    vals.forEach((v, i) => {
+      if (v == null) return;
+      const x = pad + (i / (vals.length - 1 || 1)) * (w - pad * 2);
+      const y = h - pad - ((v - min) / span) * (h - pad * 2);
+      pts.push(x.toFixed(1) + ',' + y.toFixed(1));
+    });
+    svg = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+      <polyline fill="none" stroke="#3b82f6" stroke-width="2" points="${pts.join(' ')}"/></svg>
+      <div class="chart-x"><span>${esc(chrono[0].timestamp || '')}</span>
+      <span>${esc(chrono[chrono.length - 1].timestamp || '')}</span></div>`;
+  }
+  $('#mChart').innerHTML = svg;
+  const rows = list.slice(0, 20).map(r => {
+    const ls = lightStat(r.lights);
+    const status = r.status || r.panel_status || (ls.r ? '红灯 ' + ls.r : (ls.total ? '正常' : ''));
+    return `<tr><td>${esc(r.timestamp || '')}</td><td>${esc(r.power != null ? r.power : '--')}</td>
+      <td>${esc(r.reflect_power != null ? r.reflect_power : '--')}</td>
+      <td>${esc(r.voltage != null ? r.voltage : '--')}</td>
+      <td>${esc(r.current != null ? r.current : '--')}</td>
+      <td>${esc(status)}</td></tr>`;
+  }).join('');
+  $('#mHist').innerHTML = `<table><thead><tr><th>时间</th><th>功率</th><th>反射</th>
+    <th>电压</th><th>电流</th><th>状态</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+// 实时数据到达时，若详情弹窗正开着同一台设备，就地刷新读数与图片（历史记录保持不动）
+function refreshModalLive(d) {
+  const res = d.results || {};
+  const st = stateOf(d);
+  $('#mTitle').textContent = S.current;
+  $('#mSub').textContent = `${st.t} · ${d.timestamp || ''}`;
+  const img = imgUrl(d.image_url || res.image_url || '');
+  if (img) {
+    $('#mImgWrap').innerHTML = `<img src="${img}&v=${encodeURIComponent(d.timestamp || '')}" alt="">`;
+  }
+  $('#mReadings').innerHTML = readRows(d).map(([k, v]) =>
+    `<div class="read"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
+  const lights = Object.entries(res.lights || {});
+  $('#mLights').innerHTML = lights.length
+    ? lights.map(([k, v]) => `<div class="light ${esc(v)}"><i></i>${esc(k)}</div>`).join('')
+    : '<div class="muted">无指示灯数据</div>';
+}
+
+async function openDevice(label) {
+  const d = S.devices[label];
+  if (!d) return;
+  S.current = label;
+  const st = stateOf(d);
+  $('#mTitle').textContent = label;
+  $('#mSub').textContent = `${st.t} · ${d.timestamp || ''}`;
+  const res = d.results || {};
+  const img = imgUrl(d.image_url || res.image_url || '');
+  $('#mImgWrap').innerHTML = img
+    ? `<img src="${img}&v=${encodeURIComponent(d.timestamp || '')}" alt="">`
+    : '<div class="noimg" style="height:200px">无抓拍图</div>';
+  const alerts = (d.alerts || []).map(alertText);
+  $('#mAlerts').innerHTML = alerts.length
+    ? alerts.map(a => `<div class="aitem">${esc(a)}</div>`).join('') : '';
+  $('#mReadings').innerHTML = readRows(d).map(([k, v]) =>
+    `<div class="read"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
+  const ls = lightStat(res.lights);
+  const lights = Object.entries(res.lights || {});
+  $('#mLights').innerHTML = lights.length
+    ? lights.map(([k, v]) => `<div class="light ${esc(v)}"><i></i>${esc(k)}</div>`).join('')
+    : `<div class="muted">${ls.total ? '' : '无指示灯数据'}</div>`;
+  $('#mChart').innerHTML = '<div class="muted">加载中…</div>';
+  $('#mHist').innerHTML = '';
+  $('#modal').classList.add('open');
+  $('#modal').setAttribute('aria-hidden', 'false');
+  try {
+    const h = await getJSON('/api/inspect/device_history?device_label=' + encodeURIComponent(label));
+    if (S.current === label) renderHistory(h.history || []);
+  } catch (e) {
+    if (S.current === label) $('#mChart').innerHTML = '<div class="muted">历史数据不可达</div>';
+  }
+}
+
+function closeModal() {
+  $('#modal').classList.remove('open');
+  $('#modal').setAttribute('aria-hidden', 'true');
+  S.current = null;
+}
+
+function setAuto(on) {
+  S.auto = !!on;
+  localStorage.setItem('inspect_auto', on ? '1' : '0');
+  startPolling();
+}
+
+$('#autoChk').checked = S.auto;
+$('#autoChk').onchange = e => setAuto(e.target.checked);
+$('#btnRefresh').onclick = () => {
+  loadStatus().catch(() => {});
+  loadDevices().catch(() => {});
+  pollLive();
+};
+$('#mClose').onclick = closeModal;
+$('#modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopPolling();
+  else { startPolling(); pollLive(); loadStatus().catch(() => {}); }
+});
+
+boot();
+</script>
+</body>
+</html>

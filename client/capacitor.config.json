@@ -1,0 +1,13 @@
+{
+  "appId": "com.stationlink.app",
+  "appName": "台站互联",
+  "webDir": "../static",
+  "server": {
+    "androidScheme": "http",
+    "iosScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

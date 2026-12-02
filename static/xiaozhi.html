@@ -1,0 +1,2615 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>小智语音</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Microsoft YaHei', 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #f8f9ff 0%, #eef2ff 100%);
+            color: #333;
+            min-height: 100vh;
+        }
+        .container { max-width: 900px; margin: 0 auto; padding: 20px; }
+        header {
+            background: linear-gradient(135deg, #10b981 0%, #34d399 100%);
+            color: white;
+            padding: 25px 0;
+            text-align: center;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(16, 185, 129, 0.25);
+            margin-bottom: 20px;
+        }
+        header h1 { font-size: 28px; }
+        .status-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(255,255,255,0.95);
+            padding: 12px 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .conn-state { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
+        .conn-dot {
+            width: 12px; height: 12px; border-radius: 50%;
+            background: #94a3b8; flex-shrink: 0;
+        }
+        .conn-dot.online { background: #10b981; box-shadow: 0 0 6px rgba(16,185,129,0.6); animation: pulse 1.5s infinite; }
+        .conn-dot.offline { background: #ef4444; }
+        @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
+        .device-id { font-size: 13px; color: #64748b; font-family: monospace; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .device-id input { font-family: monospace; font-size: 13px; padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 6px; width: 230px; }
+        .back-btn {
+            background: #3b82f6; color: white; text-decoration: none;
+            padding: 8px 18px; border-radius: 6px; font-size: 14px; font-weight: 600;
+        }
+        .back-btn:hover { background: #2563eb; }
+
+        .chat-panel {
+            background: rgba(255,255,255,0.95);
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            height: 480px;
+            margin-bottom: 20px;
+            overflow: hidden;
+        }
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .msg { max-width: 78%; padding: 10px 14px; border-radius: 10px; font-size: 15px; line-height: 1.5; word-break: break-all; }
+        .msg.user { align-self: flex-end; background: #10b981; color: white; border-bottom-right-radius: 2px; }
+        .msg.ai { align-self: flex-start; background: #f1f5f9; color: #1e293b; border-bottom-left-radius: 2px; }
+        .msg.tts { align-self: flex-start; background: #dbeafe; color: #1e3a8a; border: 1px solid #bfdbfe; }
+        .msg.sys { align-self: center; background: #fef3c7; color: #92400e; font-size: 13px; padding: 6px 12px; border-radius: 12px; }
+        .msg .meta { font-size: 11px; color: #94a3b8; margin-top: 4px; }
+        .msg.user .meta { color: rgba(255,255,255,0.7); }
+        .msg.usage {
+            align-self: flex-start;
+            background: #ecfeff;
+            color: #164e63;
+            border: 1px solid #a5f3fc;
+            max-width: 100%;
+            font-size: 13px;
+            line-height: 1.7;
+        }
+        .msg.usage .usage-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+
+        .input-area {
+            border-top: 1px solid #e2e8f0;
+            padding: 14px;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            background: #fafbfc;
+        }
+        .text-input {
+            flex: 1;
+            padding: 10px 14px;
+            border: 2px solid #e2e8f0;
+            border-radius: 8px;
+            font-size: 15px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        .text-input:focus { border-color: #10b981; }
+        .send-btn {
+            padding: 10px 20px;
+            background: #3b82f6; color: white;
+            border: none; border-radius: 8px;
+            font-size: 15px; font-weight: 600;
+            cursor: pointer;
+        }
+        .send-btn:hover { background: #2563eb; }
+        .send-btn:disabled { background: #cbd5e1; cursor: not-allowed; }
+
+        /* ─── 历史对话：入口按钮 + 抽屉 ─── */
+        .history-btn {
+            padding: 10px 14px;
+            background: #e2e8f0; color: #334155;
+            border: none; border-radius: 8px;
+            font-size: 15px; font-weight: 600;
+            cursor: pointer; flex-shrink: 0;
+        }
+        .history-btn:hover { background: #cbd5e1; }
+        .history-drawer {
+            position: fixed; inset: 0; z-index: 200;
+            background: #fff; display: flex; flex-direction: column;
+        }
+        .history-drawer.hidden { display: none; }
+        .history-drawer .history-head {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 12px 14px; flex-shrink: 0;
+            background: linear-gradient(135deg, #10b981, #34d399);
+            color: #fff; font-weight: 700; font-size: 16px;
+        }
+        .history-drawer .history-actions { display: flex; gap: 8px; }
+        .history-drawer .history-tools {
+            display: flex; gap: 8px; padding: 10px 14px; flex-shrink: 0;
+            border-bottom: 1px solid #e2e8f0; background: #fafbfc;
+        }
+        .history-drawer .history-tools select,
+        .history-drawer .history-tools input {
+            padding: 8px 10px; border: 2px solid #e2e8f0; border-radius: 8px;
+            font-size: 14px; outline: none; background: #fff;
+        }
+        .history-drawer .history-tools input { flex: 1; min-width: 0; }
+        .history-list { flex: 1; overflow-y: auto; padding: 12px 14px; background: #f8fafc; }
+        .history-item {
+            display: flex; flex-direction: column; gap: 4px;
+            margin-bottom: 10px; padding: 8px 12px; border-radius: 10px;
+            background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+        }
+        .history-item.user { border-left: 3px solid #10b981; }
+        .history-item.assistant { border-left: 3px solid #3b82f6; }
+        .history-item .h-meta { font-size: 12px; color: #94a3b8; }
+        .history-item .h-text {
+            font-size: 14px; color: #1e293b; line-height: 1.5;
+            word-break: break-all; white-space: pre-wrap;
+        }
+        .history-empty { text-align: center; color: #94a3b8; font-size: 14px; padding: 40px 0; }
+
+        .talk-area {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            padding: 20px;
+        }
+        .talk-main {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 28px;
+            flex-wrap: wrap;
+        }
+        .controls-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+            gap: 10px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 12px 16px;
+        }
+        .control-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            min-width: 0;
+        }
+        .control-item .ctrl-label {
+            font-weight: 600;
+            color: #334155;
+            font-size: 13px;
+            white-space: nowrap;
+        }
+        .control-item select {
+            flex: 1;
+            min-width: 0;
+            padding: 6px 8px;
+            font-size: 13px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            background: white;
+            color: #334155;
+        }
+        .control-item input[type="range"] {
+            flex: 1;
+            min-width: 90px;
+            accent-color: #10b981;
+        }
+        .ctrl-val { font-size: 13px; color: #475569; min-width: 30px; text-align: center; }
+        .ctrl-btn {
+            padding: 6px 12px;
+            font-size: 13px;
+            border: none;
+            border-radius: 6px;
+            background: #e2e8f0;
+            color: #334155;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: background 0.2s;
+        }
+        .ctrl-btn:hover { background: #cbd5e1; }
+        .ctrl-btn.test { background: #dbeafe; color: #1e40af; }
+        .ctrl-btn.test:hover { background: #bfdbfe; }
+        .ctrl-btn:disabled { background: #cbd5e1; color: #94a3b8; cursor: not-allowed; }
+        .talk-btn {
+            width: 180px; height: 64px;
+            border-radius: 10px;
+            border: none;
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: white;
+            font-size: 20px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 6px 18px rgba(16,185,129,0.35);
+            transition: all 0.15s ease;
+            user-select: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            line-height: 1.3;
+        }
+        .talk-btn:hover { transform: scale(1.04); }
+        .talk-btn:active, .talk-btn.recording {
+            background: linear-gradient(135deg, #ef4444, #dc2626);
+            box-shadow: 0 6px 22px rgba(239,68,68,0.4);
+            transform: scale(0.96);
+            animation: recPulse 1s infinite;
+        }
+        @keyframes recPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(239,68,68,0.5); } 50% { box-shadow: 0 0 0 18px rgba(239,68,68,0); } }
+        .talk-btn:disabled { background: #cbd5e1; box-shadow: none; cursor: not-allowed; }
+        .talk-hint { text-align: center; color: #64748b; font-size: 13px; margin-top: 8px; }
+        .cont-wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+        .cont-btn {
+            padding: 10px 18px;
+            border: 2px solid #10b981;
+            border-radius: 10px;
+            background: #fff;
+            color: #059669;
+            font-size: 15px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            white-space: nowrap;
+        }
+        .cont-btn:hover:not(:disabled) { background: #ecfdf5; }
+        .cont-btn.active {
+            background: linear-gradient(135deg, #10b981, #059669);
+            border-color: transparent;
+            color: #fff;
+            animation: contPulse 2s infinite;
+        }
+        .cont-btn:disabled { border-color: #cbd5e1; color: #94a3b8; background: #f8fafc; cursor: not-allowed; }
+        @keyframes contPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45); }
+            50% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
+        }
+        .silence-label { display: flex; align-items: center; gap: 4px; font-size: 12px; color: #64748b; }
+        .silence-label select {
+            font-size: 12px; padding: 2px 4px; border: 1px solid #cbd5e1;
+            border-radius: 5px; background: #fff; color: #334155;
+        }
+        .playback-label { display: flex; align-items: center; gap: 6px; color: #475569; font-size: 13px; cursor: pointer; user-select: none; }
+        .playback-label input[type="checkbox"] { width: 15px; height: 15px; cursor: pointer; accent-color: #10b981; }
+        .voice-play-btn {
+            background: #dbeafe; color: #1e40af;
+            border: 1px solid #93c5fd; border-radius: 16px;
+            padding: 6px 14px; font-size: 13px; font-weight: 500;
+            cursor: pointer; transition: all 0.2s ease;
+        }
+        .voice-play-btn:hover { background: #3b82f6; color: white; }
+        .mic-info { color: #94a3b8; font-size: 12px; }
+        .codec-warn {
+            background: #fef3c7; color: #92400e;
+            border-radius: 8px; padding: 10px 14px;
+            font-size: 13px; margin-bottom: 15px;
+        }
+        .record-time { font-size: 14px; font-weight: 600; color: #ef4444; min-width: 60px; text-align: center; }
+
+        /* ─── 手机端适配 ─── */
+        @media (max-width: 600px) {
+            .container { padding: 10px; }
+            header { padding: 16px 0; margin-bottom: 14px; }
+            header h1 { font-size: 22px; }
+            .status-bar { padding: 10px 14px; gap: 8px; font-size: 13px; }
+            .device-id { font-size: 11px; }
+            .back-btn { padding: 6px 12px; font-size: 13px; }
+            .chat-panel { height: calc(100vh - 300px); min-height: 280px; }
+            .msg { max-width: 90%; font-size: 14px; padding: 8px 12px; }
+            .input-area { padding: 10px; }
+            .text-input { font-size: 16px; padding: 9px 12px; } /* 16px 防止 iOS 自动放大 */
+            .send-btn { padding: 9px 14px; font-size: 14px; }
+            .talk-main { gap: 16px; }
+            .talk-btn { width: 100%; max-width: 260px; height: 56px; font-size: 18px; }
+            .controls-grid { grid-template-columns: 1fr; }
+        }
+
+        /* ─── 嵌入模式（首页小窗 iframe：?embed=1） ─── */
+        body.embed-mode { background: #fff; min-height: 0; }
+        body.embed-mode .container {
+            max-width: none; padding: 0;
+            display: flex; flex-direction: column;
+            height: 100vh; height: 100dvh;
+        }
+        body.embed-mode header,
+        body.embed-mode .status-bar,
+        body.embed-mode .controls-grid,
+        body.embed-mode .talk-hint,
+        body.embed-mode .playback-label { display: none !important; }
+        body.embed-mode .chat-panel {
+            height: auto; flex: 1; margin-bottom: 0; border-radius: 0;
+            box-shadow: none;
+        }
+        body.embed-mode .talk-area { padding: 10px 12px 12px; }
+        body.embed-mode .talk-main { justify-content: center; }
+
+        /* ─── 145 深色控制台主题（精致版） ─── */
+        :root {
+            --xz-bg: #0b111c;
+            --xz-panel: #0e1624;
+            --xz-panel-2: #111c2c;
+            --xz-line: #1e2c40;
+            --xz-line-soft: #182536;
+            --xz-tx: #e6eefc;
+            --xz-sub: #90a4c0;
+            --xz-mut: #66798f;
+            --xz-acc: #3b82f6;
+            --xz-acc-2: #2563eb;
+            --xz-cyan: #22d3ee;
+            --xz-ok: #34d399;
+            --xz-danger: #ef4444;
+            --xz-r-lg: 16px;
+            --xz-r: 12px;
+            --xz-r-sm: 9px;
+            --xz-shadow: 0 18px 42px rgba(2, 6, 14, .42);
+            --xz-inset: inset 0 1px 0 rgba(255, 255, 255, .04);
+        }
+        html { color-scheme: dark; }
+        html, body {
+            background: var(--xz-bg);
+            color: var(--xz-tx);
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+        body {
+            background:
+                radial-gradient(1100px 520px at 8% -12%, rgba(37, 99, 235, .16), transparent 62%),
+                radial-gradient(900px 480px at 108% 108%, rgba(34, 211, 238, .08), transparent 62%),
+                var(--xz-bg);
+        }
+        .container { max-width: 780px; padding: 22px 20px 26px; }
+
+        /* ── 头部品牌条 ── */
+        header {
+            background: linear-gradient(135deg, rgba(37, 99, 235, .18), rgba(14, 22, 36, .55) 58%), var(--xz-panel);
+            border: 1px solid var(--xz-line);
+            border-radius: var(--xz-r-lg);
+            box-shadow: var(--xz-shadow), var(--xz-inset);
+            padding: 15px 18px;
+            margin-bottom: 14px;
+            text-align: left;
+            display: flex;
+            align-items: center;
+            gap: 13px;
+            position: relative;
+            overflow: hidden;
+        }
+        header::after {
+            content: "";
+            position: absolute; left: 18px; right: 18px; bottom: 0; height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(59, 130, 246, .5), transparent);
+        }
+        header .brand-badge {
+            width: 36px; height: 36px; flex: none; border-radius: 11px;
+            display: grid; place-items: center;
+            background: linear-gradient(135deg, #3b82f6, #0ea5e9 55%, #22d3ee);
+            color: #fff; font-size: 16px; font-weight: 700;
+            box-shadow: 0 6px 18px rgba(37, 99, 235, .42), inset 0 1px 0 rgba(255, 255, 255, .3);
+        }
+        header .brand-copy { display: block; min-width: 0; }
+        header h1 { font-size: 18px; line-height: 1.25; letter-spacing: .02em; color: var(--xz-tx); }
+        header .brand-copy small {
+            display: block; margin-top: 3px;
+            font-size: 11.5px; font-weight: 400; letter-spacing: .1em; color: var(--xz-sub);
+        }
+
+        /* ── 状态条 ── */
+        .status-bar {
+            background: linear-gradient(180deg, rgba(17, 28, 44, .92), rgba(14, 22, 36, .92));
+            border: 1px solid var(--xz-line);
+            border-radius: var(--xz-r);
+            box-shadow: var(--xz-inset);
+            padding: 9px 13px;
+            gap: 12px;
+        }
+        .conn-state {
+            font-size: 12.5px; font-weight: 600; letter-spacing: .02em;
+            color: #cfdcee;
+            background: rgba(255, 255, 255, .035);
+            border: 1px solid var(--xz-line-soft);
+            border-radius: 99px;
+            padding: 5px 12px 5px 10px;
+            gap: 7px;
+        }
+        .conn-dot { width: 8px; height: 8px; }
+        .conn-dot.online { background: var(--xz-ok); box-shadow: 0 0 0 3px rgba(52, 211, 153, .14), 0 0 10px rgba(52, 211, 153, .7); }
+        .conn-dot.offline { background: var(--xz-danger); box-shadow: 0 0 0 3px rgba(239, 68, 68, .12); }
+        .device-id {
+            color: var(--xz-mut); font-size: 11.5px; letter-spacing: .02em;
+            border-left: 1px solid var(--xz-line-soft); padding-left: 12px;
+        }
+        .device-id input {
+            background: #0a1320; border: 1px solid var(--xz-line); border-radius: var(--xz-r-sm);
+            color: var(--xz-tx); padding: 5px 9px;
+        }
+        .device-id input::placeholder { color: #566c85; }
+        .device-id input:focus { outline: none; border-color: rgba(59, 130, 246, .7); box-shadow: 0 0 0 3px rgba(59, 130, 246, .14); }
+        .back-btn {
+            background: rgba(59, 130, 246, .12);
+            border: 1px solid rgba(59, 130, 246, .38);
+            color: #a8cbff;
+            padding: 7px 15px; border-radius: 99px;
+            font-size: 12.5px; font-weight: 600; letter-spacing: .02em;
+            transition: background .18s, border-color .18s, color .18s;
+        }
+        .back-btn:hover { background: rgba(59, 130, 246, .22); border-color: rgba(59, 130, 246, .62); color: #fff; }
+
+        /* ── 对话面板 ── */
+        .chat-panel {
+            background: linear-gradient(180deg, var(--xz-panel-2), var(--xz-panel));
+            border: 1px solid var(--xz-line);
+            border-radius: var(--xz-r-lg);
+            box-shadow: var(--xz-shadow), var(--xz-inset);
+            height: 462px;
+        }
+        .chat-messages {
+            background:
+                radial-gradient(700px 320px at 50% 0%, rgba(37, 99, 235, .06), transparent 70%),
+                transparent;
+            padding: 18px;
+            gap: 12px;
+        }
+        .msg {
+            max-width: 78%;
+            padding: 11px 14px;
+            border-radius: 15px;
+            font-size: 14.5px;
+            line-height: 1.62;
+            animation: xzMsgIn .2s ease-out;
+        }
+        @keyframes xzMsgIn {
+            from { opacity: 0; transform: translateY(6px) scale(.994); }
+            to { opacity: 1; transform: none; }
+        }
+        .msg.user {
+            background: linear-gradient(135deg, #3575f0, #2563eb 62%, #1d4ed8);
+            border: 1px solid rgba(147, 197, 253, .28);
+            color: #fff;
+            border-bottom-right-radius: 4px;
+            box-shadow: 0 8px 22px rgba(37, 99, 235, .24);
+        }
+        .msg.ai {
+            background: linear-gradient(180deg, #17263a, #111b29);
+            border: 1px solid var(--xz-line);
+            color: var(--xz-tx);
+            border-bottom-left-radius: 4px;
+            box-shadow: 0 8px 22px rgba(2, 8, 18, .28);
+        }
+        .msg.tts {
+            background: linear-gradient(180deg, #123048, #0f2436);
+            border: 1px solid #1d4763;
+            color: #bfe3ff;
+            border-left: 2px solid rgba(34, 211, 238, .65);
+            border-radius: 4px 15px 15px 15px;
+        }
+        .msg.sys {
+            background: rgba(245, 158, 11, .1);
+            border: 1px solid rgba(245, 158, 11, .26);
+            color: #fbbf24;
+            font-size: 12px;
+            padding: 5px 13px;
+            border-radius: 99px;
+            letter-spacing: .02em;
+        }
+        .msg .meta { font-size: 10.5px; color: #6f849d; margin-top: 6px; letter-spacing: .03em; }
+        .msg.user .meta { color: rgba(255, 255, 255, .58); }
+        .msg.usage {
+            max-width: 100%;
+            background: linear-gradient(180deg, #102433, #0d1d2b);
+            border: 1px solid #1d3a4d;
+            color: #a9c7db;
+            border-radius: 14px;
+            padding: 14px 16px;
+            font-size: 12.5px;
+            line-height: 1.78;
+            box-shadow: none;
+        }
+        .msg.usage .usage-title {
+            display: flex; align-items: center; gap: 8px;
+            font-size: 13px; font-weight: 700; color: #bfe0ff; margin-bottom: 7px;
+        }
+        .msg.usage .usage-title::before {
+            content: ""; width: 3px; height: 13px; border-radius: 2px; flex: none;
+            background: linear-gradient(180deg, var(--xz-acc), var(--xz-cyan));
+        }
+        .msg.usage .meta { margin-top: 8px; }
+
+        /* ── 输入区 ── */
+        .input-area {
+            background: linear-gradient(180deg, rgba(14, 22, 36, .4), rgba(14, 22, 36, .96));
+            border-top: 1px solid var(--xz-line);
+            padding: 12px;
+            gap: 8px;
+        }
+        .text-input {
+            flex: 1 1 0;
+            min-width: 0;
+            background: #0a1320;
+            border: 1px solid var(--xz-line);
+            border-radius: 10px;
+            color: var(--xz-tx);
+            padding: 10px 14px;
+            font-size: 14px;
+            transition: border-color .18s, box-shadow .18s, background .18s;
+        }
+        .text-input::placeholder { color: #566c85; }
+        .text-input:focus {
+            border-color: rgba(59, 130, 246, .7);
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, .14);
+            background: #0c1727;
+        }
+        .send-btn {
+            flex: none;
+            background: linear-gradient(135deg, #3b82f6, #2563eb);
+            border-radius: 10px;
+            padding: 10px 18px;
+            font-size: 13.5px;
+            font-weight: 600;
+            letter-spacing: .03em;
+            box-shadow: 0 8px 20px rgba(37, 99, 235, .32);
+            transition: filter .18s, transform .18s, box-shadow .18s;
+        }
+        .send-btn:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); box-shadow: 0 10px 24px rgba(37, 99, 235, .42); }
+        .send-btn:disabled { background: #1a2739; color: #5c7189; box-shadow: none; }
+        .history-btn {
+            flex: none;
+            background: rgba(255, 255, 255, .035);
+            border: 1px solid var(--xz-line);
+            border-radius: 10px;
+            color: #c3d2e5;
+            padding: 10px 14px;
+            font-size: 13.5px;
+            font-weight: 600;
+            transition: background .18s, border-color .18s;
+        }
+        .history-btn:hover { background: rgba(255, 255, 255, .07); border-color: #2a3c55; }
+
+        /* ── 历史抽屉 ── */
+        .history-drawer { background: var(--xz-bg); color: var(--xz-tx); }
+        .history-drawer .history-head {
+            background: linear-gradient(135deg, rgba(37, 99, 235, .9), rgba(29, 78, 216, .9));
+            border-bottom: 1px solid rgba(255, 255, 255, .08);
+            padding: 13px 16px;
+            letter-spacing: .04em;
+        }
+        .history-drawer .history-head .ctrl-btn {
+            background: rgba(255, 255, 255, .14);
+            color: #fff;
+        }
+        .history-drawer .history-head .ctrl-btn:hover { background: rgba(255, 255, 255, .24); }
+        .history-drawer .history-tools {
+            background: var(--xz-panel);
+            border-bottom: 1px solid var(--xz-line);
+            padding: 11px 14px;
+            gap: 8px;
+        }
+        .history-drawer .history-tools select,
+        .history-drawer .history-tools input {
+            background: #0a1320;
+            border: 1px solid var(--xz-line);
+            border-radius: var(--xz-r-sm);
+            color: var(--xz-tx);
+            padding: 8px 10px;
+        }
+        .history-drawer .history-tools select:focus,
+        .history-drawer .history-tools input:focus {
+            outline: none; border-color: rgba(59, 130, 246, .7); box-shadow: 0 0 0 3px rgba(59, 130, 246, .14);
+        }
+        .history-list { background: var(--xz-bg); padding: 14px 16px; }
+        .history-item {
+            background: linear-gradient(180deg, var(--xz-panel-2), var(--xz-panel));
+            border: 1px solid var(--xz-line-soft);
+            border-left: 2px solid var(--xz-line);
+            border-radius: 10px;
+            padding: 9px 13px;
+            box-shadow: none;
+            margin-bottom: 8px;
+        }
+        .history-item.user { border-left-color: var(--xz-acc); }
+        .history-item.assistant { border-left-color: var(--xz-cyan); }
+        .history-item .h-meta { color: var(--xz-mut); font-size: 11px; letter-spacing: .03em; }
+        .history-item .h-text { color: #d8e5f5; font-size: 13.5px; }
+        .history-empty { color: var(--xz-mut); font-size: 13px; }
+
+        /* ── 主区域布局：宽屏为「对话 + 语音面板」双栏 ── */
+        .main-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+        .main-grid > * { min-width: 0; }
+        .main-grid .chat-panel { margin-bottom: 0; }
+
+        /* ── 语音控制卡片 ── */
+        .talk-area {
+            background: linear-gradient(180deg, var(--xz-panel-2), var(--xz-panel));
+            border: 1px solid var(--xz-line);
+            border-radius: var(--xz-r-lg);
+            box-shadow: var(--xz-shadow), var(--xz-inset);
+            padding: 14px;
+            gap: 10px;
+        }
+        .talk-primary { display: flex; gap: 10px; }
+        .talk-btn {
+            flex: 1; min-width: 0;
+            width: auto;
+            height: 54px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+            border: 1px solid rgba(147, 197, 253, .32);
+            font-size: 15.5px; font-weight: 600; letter-spacing: .08em;
+            box-shadow: 0 14px 30px rgba(37, 99, 235, .3), inset 0 1px 0 rgba(255, 255, 255, .22);
+            transition: transform .16s, box-shadow .16s, filter .16s;
+        }
+        /* 说话按钮内的电平条（pseudo 元素，JS 改 textContent 不会丢失） */
+        .talk-btn::before {
+            content: "";
+            width: 16px; height: 14px; margin-right: 9px; flex: none;
+            background:
+                linear-gradient(#fff, #fff) 0 50% / 2px 9px no-repeat,
+                linear-gradient(#fff, #fff) 7px 50% / 2px 14px no-repeat,
+                linear-gradient(#fff, #fff) 14px 50% / 2px 6px no-repeat;
+            opacity: .9;
+        }
+        .talk-btn:hover:not(:disabled) {
+            transform: translateY(-1px); filter: brightness(1.07);
+            box-shadow: 0 18px 36px rgba(37, 99, 235, .4), inset 0 1px 0 rgba(255, 255, 255, .26);
+        }
+        .talk-btn:active, .talk-btn.recording {
+            background: linear-gradient(135deg, #ef4444, #b91c1c);
+            border-color: rgba(252, 165, 165, .45);
+            transform: scale(.99);
+        }
+        .talk-btn:disabled { background: #162233; border-color: var(--xz-line); color: #5c7189; box-shadow: none; }
+        .cont-btn {
+            flex: 0 0 118px;
+            height: 54px;
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+            background: rgba(59, 130, 246, .07);
+            border: 1px solid rgba(59, 130, 246, .34);
+            border-radius: 12px;
+            color: #a8cbff;
+            font-size: 13px; font-weight: 600; letter-spacing: .02em;
+            padding: 0 10px;
+            white-space: nowrap;
+            transition: background .18s, border-color .18s, color .18s;
+        }
+        .cont-btn::before {
+            content: ""; width: 6px; height: 6px; border-radius: 50%; flex: none;
+            background: currentColor; box-shadow: 0 0 8px currentColor; opacity: .75;
+        }
+        .cont-btn:hover:not(:disabled) { background: rgba(59, 130, 246, .16); border-color: rgba(59, 130, 246, .55); }
+        .cont-btn.active {
+            background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+            border-color: transparent;
+            color: #fff;
+            animation: xzContPulse 2s infinite;
+        }
+        .cont-btn:disabled { background: transparent; border-color: var(--xz-line); color: #566c85; }
+        @keyframes xzContPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, .42); }
+            50% { box-shadow: 0 0 0 8px rgba(59, 130, 246, 0); }
+        }
+
+        /* 停顿 / 回放 两个等宽选项 */
+        .talk-options { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+        .opt-field {
+            display: flex; align-items: center; gap: 7px;
+            height: 38px; padding: 0 10px;
+            border: 1px solid var(--xz-line); border-radius: 10px;
+            background: rgba(255, 255, 255, .025);
+            color: var(--xz-mut); font-size: 11.5px; letter-spacing: .04em;
+        }
+        .opt-field select {
+            flex: 1; min-width: 0; height: 26px;
+            background: #0a1320; border: 1px solid var(--xz-line); border-radius: 7px;
+            color: #c3d2e5; font-size: 12px; padding: 0 4px;
+        }
+        .opt-field select:focus { outline: none; border-color: rgba(59, 130, 246, .7); }
+        .switch-field {
+            display: flex; align-items: center; gap: 9px;
+            height: 38px; padding: 0 10px;
+            border: 1px solid var(--xz-line); border-radius: 10px;
+            background: rgba(255, 255, 255, .025);
+            color: #9db2ca; font-size: 11.5px; letter-spacing: .04em;
+            cursor: pointer; user-select: none;
+        }
+        .switch-field input { position: absolute; width: 1px; height: 1px; opacity: 0; margin: 0; }
+        .switch-track {
+            position: relative; width: 32px; height: 18px; border-radius: 99px; flex: none;
+            background: #1b293c; border: 1px solid var(--xz-line);
+            transition: background .18s, border-color .18s;
+        }
+        .switch-track::after {
+            content: ""; position: absolute; top: 2px; left: 2px;
+            width: 12px; height: 12px; border-radius: 50%;
+            background: #7f93ad;
+            transition: transform .18s, background .18s;
+        }
+        .switch-field input:checked + .switch-track {
+            background: linear-gradient(135deg, #3b82f6, #2563eb); border-color: transparent;
+        }
+        .switch-field input:checked + .switch-track::after { transform: translateX(14px); background: #fff; }
+        .switch-field input:focus-visible + .switch-track { outline: 2px solid rgba(96, 165, 250, .75); outline-offset: 2px; }
+        .switch-field input:disabled + .switch-track { opacity: .5; }
+
+        /* 音频设置：单列对齐行 */
+        .controls-grid {
+            display: grid; grid-template-columns: 1fr; gap: 0;
+            background: transparent;
+            border: 0; border-top: 1px solid var(--xz-line-soft);
+            border-radius: 0;
+            padding: 4px 2px 0;
+            box-shadow: none;
+        }
+        .control-item {
+            display: flex; align-items: center; gap: 10px;
+            flex-wrap: nowrap; min-width: 0;
+            padding: 8px 0;
+            border-bottom: 1px solid var(--xz-line-soft);
+        }
+        .control-item:last-child { border-bottom: 0; padding-bottom: 2px; }
+        .control-item .ctrl-label {
+            width: 44px; flex: none;
+            color: var(--xz-mut); font-size: 11.5px; font-weight: 500; letter-spacing: .06em;
+        }
+        .control-item select {
+            flex: 1; min-width: 0; height: 30px;
+            background: #0a1320;
+            border: 1px solid var(--xz-line);
+            border-radius: 8px;
+            color: #c3d2e5;
+            padding: 0 8px;
+            font-size: 12px;
+        }
+        .control-item select:focus { outline: none; border-color: rgba(59, 130, 246, .7); }
+        .mic-info { flex: 1; min-width: 0; color: var(--xz-mut); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .control-item input[type="range"] { flex: 1; min-width: 60px; accent-color: var(--xz-acc); }
+        .ctrl-val { width: 30px; text-align: center; color: #9db2ca; font-size: 12px; font-family: ui-monospace, Menlo, monospace; }
+        .ctrl-btn {
+            flex: none;
+            background: rgba(255, 255, 255, .05);
+            border: 1px solid var(--xz-line);
+            border-radius: 8px;
+            color: #c3d2e5;
+            padding: 5px 11px;
+            font-size: 12px;
+            letter-spacing: .02em;
+            transition: background .18s, border-color .18s, color .18s;
+        }
+        .ctrl-btn:hover { background: rgba(255, 255, 255, .1); border-color: #2a3c55; }
+        .ctrl-btn.test { background: rgba(34, 211, 238, .09); border-color: rgba(34, 211, 238, .28); color: #9fe6f7; }
+        .ctrl-btn.test:hover { background: rgba(34, 211, 238, .18); }
+        .ctrl-btn:disabled { background: transparent; border-color: var(--xz-line-soft); color: #566c85; }
+
+        .voice-play-btn {
+            background: rgba(34, 211, 238, .1);
+            border: 1px solid rgba(34, 211, 238, .3);
+            color: #9fe6f7;
+            border-radius: 99px;
+        }
+        .voice-play-btn:hover { background: var(--xz-acc); border-color: transparent; color: #fff; }
+        .talk-hint { color: #6f86a0; font-size: 11.5px; letter-spacing: .03em; margin-top: 10px; text-align: center; }
+
+        .codec-warn {
+            background: rgba(245, 158, 11, .1);
+            border: 1px solid rgba(245, 158, 11, .26);
+            border-radius: 10px;
+            color: #fbbf24;
+        }
+        #secureWarn {
+            background: rgba(239, 68, 68, .1) !important;
+            color: #fca5a5 !important;
+            border: 1px solid rgba(239, 68, 68, .28) !important;
+        }
+        .record-time { color: #f87171; letter-spacing: .02em; }
+
+        button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible {
+            outline: 2px solid rgba(96, 165, 250, .75);
+            outline-offset: 2px;
+        }
+
+        /* ── 小窗嵌入模式 ── */
+        body.embed-mode { background: var(--xz-bg); overflow-x: hidden; }
+        body.embed-mode .container {
+            width: 100%; max-width: 100%; padding: 0;
+            display: flex; flex-direction: column;
+            height: 100vh; height: 100dvh;
+        }
+        body.embed-mode .main-grid {
+            display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 0;
+        }
+        body.embed-mode .chat-panel {
+            background: linear-gradient(180deg, var(--xz-panel-2), var(--xz-panel));
+            border: 0; border-radius: 0; box-shadow: none;
+            flex: 1; min-height: 0;
+        }
+        body.embed-mode .chat-messages { padding: 12px; }
+        body.embed-mode .msg { max-width: 88%; font-size: 13.5px; padding: 9px 12px; border-radius: 13px; }
+        body.embed-mode .msg.usage { font-size: 12px; padding: 12px 13px; }
+        body.embed-mode .input-area { padding: 10px; }
+        body.embed-mode .text-input { font-size: 14px; padding: 9px 12px; }
+        body.embed-mode .talk-area {
+            flex: none;
+            margin: 0; padding: 10px 12px 12px;
+            border: 0; border-top: 1px solid var(--xz-line);
+            border-radius: 0; box-shadow: none;
+            gap: 9px;
+        }
+        body.embed-mode .talk-btn { height: 48px; font-size: 14.5px; }
+        body.embed-mode .cont-btn { flex-basis: 104px; height: 48px; font-size: 12px; }
+        body.embed-mode .controls-grid { display: none !important; }
+        body.embed-mode .talk-hint { display: none !important; }
+
+        /* ── 窄屏适配 ── */
+        @media (max-width: 600px) {
+            .container { padding: 12px 12px 20px; }
+            header { padding: 13px 14px; margin-bottom: 11px; border-radius: 14px; }
+            header .brand-badge { width: 32px; height: 32px; border-radius: 10px; font-size: 14px; }
+            header h1 { font-size: 16.5px; }
+            header .brand-copy small { font-size: 10.5px; }
+            .status-bar { padding: 8px 11px; border-radius: 11px; margin-bottom: 14px; }
+            .device-id { border-left: 0; padding-left: 0; }
+            .chat-panel { height: calc(100dvh - 330px); min-height: 260px; margin-bottom: 0; }
+            .chat-messages { padding: 13px; gap: 10px; }
+            .msg { max-width: 88%; font-size: 13.5px; padding: 9px 12px; border-radius: 13px; }
+            .msg.usage { font-size: 12px; padding: 12px 13px; }
+            .input-area { padding: 10px; }
+            .text-input { font-size: 16px; padding: 9px 12px; }
+            .send-btn { padding: 9px 14px; font-size: 13px; }
+            .history-btn { padding: 9px 12px; font-size: 13px; }
+            .talk-area { padding: 12px; gap: 9px; }
+            .talk-btn { height: 52px; font-size: 14.5px; }
+            .cont-btn { flex-basis: 108px; height: 52px; font-size: 12.5px; }
+            .control-item .ctrl-label { width: 40px; }
+            .history-list { padding: 12px; }
+        }
+
+        /* ── 宽屏：左侧对话、右侧语音面板 ── */
+        @media (min-width: 980px) {
+            .container { max-width: 1120px; }
+            .main-grid { grid-template-columns: minmax(0, 1fr) 336px; align-items: start; gap: 16px; }
+            .main-grid .chat-panel { height: 560px; }
+            .talk-hint { text-align: left; padding-left: 2px; }
+        }
+
+        *::-webkit-scrollbar { width: 7px; height: 7px; }
+        *::-webkit-scrollbar-thumb { background: #24344b; border-radius: 99px; }
+        *::-webkit-scrollbar-thumb:hover { background: #2e4059; }
+        *::-webkit-scrollbar-track { background: transparent; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <span class="brand-badge">智</span>
+            <span class="brand-copy">
+                <h1>小智语音</h1>
+                <small>台站语音助手 · 自动播报</small>
+            </span>
+        </header>
+
+        <div class="status-bar">
+            <div class="conn-state">
+                <span id="connDot" class="conn-dot offline"></span>
+                <span id="connText">未连接</span>
+            </div>
+            <div class="device-id" id="deviceIdWrap">
+                <span id="deviceIdText">设备ID: -</span>
+                <input type="text" id="deviceIdInput" placeholder="输入固定设备ID（如 VW:AA:BB:CC:DD:EE:FF）" style="display:none;">
+                <button type="button" id="editDeviceIdBtn" class="ctrl-btn">编辑</button>
+                <button type="button" id="saveDeviceIdBtn" class="ctrl-btn" style="display:none;">保存</button>
+            </div>
+            <a href="/" class="back-btn">返回台站互联</a>
+        </div>
+
+        <div id="codecWarn" class="codec-warn" style="display:none;"></div>
+        <div id="secureWarn" class="codec-warn" style="display:none; background:#fee2e2; color:#991b1b; border:1px solid #fecaca;"></div>
+
+        <div class="main-grid">
+        <div class="chat-panel">
+            <div class="chat-messages" id="chatMessages">
+                <div class="msg usage">
+                    <div class="usage-title">使用说明</div>
+                    <div>① 自动播报：告警、巡检提醒会自动语音播报；自动播报按台站配置推送。</div>
+                    <div>② 语音交互：按住"点击说话"按钮录音提问，或输入文字后点发送。</div>
+                    <div>③ 可问内容：发射机、电力运行状态、机房温度、空调状态、值班日志、值班人员、告警信息、通讯录、今日台站综合情况、食堂菜单、天气查询等。（选择一项询问，暂时不可一次询问多项）</div>
+                    <div>④ 示例："今天540发射机功率多少" "今天712值班员是谁" "今天台站综合情况怎么样" "某某某电话是多少"</div>
+                    <div>⑤ 连续对话：点"连续对话"后直接说话，停顿设定时长即自动发送，播报完自动继续聆听，再点一次退出。</div>
+                    <div class="meta" id="usageTime"></div>
+                </div>
+            </div>
+            <div class="input-area">
+                <input type="text" id="textInput" class="text-input" placeholder="输入文字与小智对话，或按住下方按钮说话..." />
+                <button id="chatHistoryBtn" class="history-btn" title="查看历史对话">历史</button>
+                <button id="sendBtn" class="send-btn" disabled>发送</button>
+            </div>
+        </div>
+
+        <div class="talk-area">
+            <div class="talk-primary">
+                <button id="talkBtn" class="talk-btn" disabled>点击说话</button>
+                <button id="contBtn" class="cont-btn" disabled>连续对话</button>
+            </div>
+            <div class="talk-options">
+                <label class="opt-field">停顿
+                    <select id="silenceSelect" title="连续对话时，静音多久自动发送">
+                        <option value="800">0.8 秒</option>
+                        <option value="1000" selected>1.0 秒</option>
+                        <option value="1500">1.5 秒</option>
+                        <option value="2000">2.0 秒</option>
+                    </select>
+                </label>
+                <label class="switch-field" title="录音回放：说话时能听到自己的声音">
+                    <input type="checkbox" id="playbackCheck">
+                    <span class="switch-track"></span>
+                    <span>录音回放</span>
+                </label>
+            </div>
+            <div class="controls-grid">
+                <div class="control-item">
+                    <span class="ctrl-label">麦克风</span>
+                    <select id="micSelect" style="display:none;"></select>
+                    <span id="micInfo" class="mic-info"></span>
+                    <button type="button" id="micTestBtn" class="ctrl-btn test">测试</button>
+                </div>
+                <div class="control-item">
+                    <span class="ctrl-label">播放</span>
+                    <select id="sinkSelect"><option value="">默认播放设备</option></select>
+                </div>
+                <div class="control-item">
+                    <span class="ctrl-label">音量</span>
+                    <input type="range" id="playVol" min="0.5" max="4" step="0.1" value="1.5">
+                    <span id="playVolVal" class="ctrl-val">1.5</span>
+                    <button type="button" id="toneBtn" class="ctrl-btn test">测试音</button>
+                </div>
+            </div>
+        </div>
+        </div>
+        <div class="talk-hint" id="talkHint">点击"点击说话"按钮开始录音，再点击一次结束，即可与小智对话</div>
+    </div>
+
+    <!-- 历史对话抽屉：按日期浏览 / 关键词搜索 / 导出 CSV -->
+    <div id="chatHistoryDrawer" class="history-drawer hidden">
+        <div class="history-head">
+            <span>历史对话</span>
+            <div class="history-actions">
+                <button id="historyExportBtn" class="ctrl-btn">导出CSV</button>
+                <button id="historyCloseBtn" class="ctrl-btn" title="收起">&#10005;</button>
+            </div>
+        </div>
+        <div class="history-tools">
+            <select id="historyDate"><option value="">全部日期</option></select>
+            <input id="historySearch" type="text" placeholder="搜索内容…" />
+            <button id="historyQueryBtn" class="ctrl-btn">查询</button>
+        </div>
+        <div id="historyList" class="history-list"></div>
+    </div>
+
+<script>
+// 嵌入模式（首页小窗）：?embed=1 时隐藏调试控件，只保留对话区与说话按钮
+const XZ_QS = new URLSearchParams(location.search);
+let diagOn = XZ_QS.get('diag') === '1';   // ?diag=1 或连点标题徽标 5 次显示诊断浮层
+const XZ_NS_OFF = XZ_QS.get('ns') === '0';   // ?ns=0 关闭浏览器降噪（A/B 用）
+const XZ_AGC_OFF = XZ_QS.get('agc') === '0'; // ?agc=0 关闭自动增益（A/B 用）
+if (XZ_QS.get('embed') === '1') {
+    document.body.classList.add('embed-mode');
+}
+// ============================================================
+// 小智虚拟终端（网页端）：
+//   ws://192.168.1.135:8000/xiaozhi/v1/  设备注册 + 对话 + 音频流
+//   device-id 通过 URL query 传递（浏览器 WebSocket 无法设置自定义头，
+//   已实测服务器支持 ?device-id= 参数方式）
+// ============================================================
+
+// 生成唯一设备 MAC（本地持久化，刷新后保持同一终端身份）
+function getOrCreateDeviceId() {
+    let id = localStorage.getItem('xiaozhi_device_id');
+    if (!id) {
+        const hex = () => Math.floor(Math.random() * 256).toString(16).padStart(2, '0').toUpperCase();
+        id = 'VW:' + hex() + ':' + hex() + ':' + hex() + ':' + hex() + ':' + hex() + ':' + hex();
+        localStorage.setItem('xiaozhi_device_id', id);
+    }
+    return id;
+}
+let DEVICE_ID = getOrCreateDeviceId();
+// 小智服务端对同一 device-id 只保留最后一个连接（active_connections 按 device-id 去重），
+// 多标签/多端共用同一 ID 时告警只会播到其中一端，其余端"完全不播"。
+// 因此 WebSocket 连接使用每个页面实例独立的会话级 ID，聊天历史与台站过滤仍用稳定 ID。
+function makeRuntimeDeviceId() {
+    return DEVICE_ID + '-T' + Math.random().toString(16).slice(2, 8).toUpperCase();
+}
+let WS_DEVICE_ID = sessionStorage.getItem('xiaozhi_ws_device_id') || makeRuntimeDeviceId();
+sessionStorage.setItem('xiaozhi_ws_device_id', WS_DEVICE_ID);
+// App 内置页面（iframe src=xiaozhi.html）时，接口与音频资源要指向服务器；
+// 网页端直接访问 /xiaozhi 时 SERVER 就是当前站点。
+const SERVER = (() => {
+    const qs = new URLSearchParams(location.search).get('server');
+    if (qs) return qs.replace(/\/+$/, '');
+    try {
+        const s = localStorage.getItem('sl_server');
+        if (s && /^https?:\/\//i.test(s)) return s.replace(/\/+$/, '');
+    } catch (e) { /* 忽略 */ }
+    return location.origin;
+})();
+function wsUrl() {
+    let proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    let host = location.host;
+    try {
+        const u = new URL(SERVER);
+        proto = u.protocol === 'https:' ? 'wss:' : 'ws:';
+        host = u.host;
+    } catch (e) { /* 忽略 */ }
+    return proto + '//' + host + '/ws/xiaozhi?device-id='
+        + encodeURIComponent(WS_DEVICE_ID) + (pcmMode ? '&pcm=1' : '')
+        + (diagOn ? '&diag=1' : '');
+}
+document.getElementById('deviceIdText').textContent = '设备ID: ' + DEVICE_ID;
+
+// 定时同步台站过滤配置（跟随首页勾选变化），连接时也会同步一次
+setInterval(syncStationFilter, 60 * 1000);
+
+// 音量滑块恢复（独立于音频初始化执行，保证刷新后显示保存值，即使播放链路初始化失败）
+(function () {
+    const savedVol = localStorage.getItem('voicePlayVolume');
+    if (savedVol) {
+        const volEl = document.getElementById('playVol');
+        if (volEl) volEl.value = savedVol;
+        const valEl = document.getElementById('playVolVal');
+        if (valEl) valEl.textContent = parseFloat(savedVol).toFixed(1);
+    }
+})();
+
+// 浏览器能力检查（注意：audioWorklet 是实例 getter，不能脱离实例直接访问 prototype 属性，用 in 检测）
+const hasWebCodecs = !!(window.AudioDecoder && window.AudioEncoder && window.AudioData);
+const hasAudioWorklet = !!(window.AudioContext && 'audioWorklet' in window.AudioContext.prototype);
+// 旧 WebView 没有 WebCodecs：退回 PCM 模式，由 145 服务端转成 Opus
+const pcmMode = !hasWebCodecs && hasAudioWorklet;
+const canVoice = hasAudioWorklet && (hasWebCodecs || pcmMode);
+const hasMediaApi = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+if (!canVoice) {
+    document.getElementById('codecWarn').style.display = 'block';
+    document.getElementById('codecWarn').textContent =
+        '当前浏览器不支持 AudioWorklet 音频处理，语音功能不可用，请升级浏览器/WebView。';
+}
+
+// ---- WebSocket 管理 ----
+let ws = null;
+let reconnectTimer = null;
+let sessionId = null;
+let heartbeatTimer = null;
+
+// 将本页面设备的台站过滤配置同步给小智服务端（按自身设备ID，各电脑/浏览器独立）
+async function syncStationFilter() {
+    try {
+        await fetch(SERVER + '/api/device/stations/sync', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ device_id: WS_DEVICE_ID, source_device_id: DEVICE_ID }),
+        });
+    } catch (e) {
+        console.warn('台站过滤同步失败:', e);
+    }
+}
+
+function connect() {
+    setConnState(false, '连接中...');
+    try {
+        ws = new WebSocket(wsUrl());
+    } catch (e) {
+        scheduleReconnect();
+        return;
+    }
+    // device-id 已通过 URL query 传递，握手后发送 hello 完成注册
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = () => {
+        console.log('ws open, sending hello');
+        sendText({ type: 'hello', version: 1, transport: 'websocket',
+            audio_params: { format: 'opus', sample_rate: 16000, channels: 1, frame_duration: 60 } });
+        // 连接成功后，将本页面设备的台站过滤配置同步给小智服务端（跟随首页勾选）
+        syncStationFilter();
+    };
+    ws.onmessage = (ev) => handleMessage(ev.data);
+    ws.onclose = () => { setConnState(false, '已断开'); scheduleReconnect(); };
+    ws.onerror = () => { console.error('ws error'); };
+}
+
+function scheduleReconnect() {
+    if (reconnectTimer) return;
+    reconnectTimer = setTimeout(() => { reconnectTimer = null; connect(); }, 3000);
+}
+
+function sendText(obj) {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(obj));
+        return true;
+    }
+    return false;
+}
+
+function setConnState(online, text) {
+    const dot = document.getElementById('connDot');
+    const label = document.getElementById('connText');
+    dot.className = 'conn-dot ' + (online ? 'online' : 'offline');
+    label.textContent = text;
+    document.getElementById('sendBtn').disabled = !online;
+    const canAudio = canVoice;
+    // 说话按钮仅在浏览器不支持音频能力时禁用；断线不灰（可点击重试，点击时会自动重连）
+    document.getElementById('talkBtn').disabled = !canAudio || contMode;
+    // 连续对话需要已连接服务端
+    const contBtn = document.getElementById('contBtn');
+    if (contBtn) contBtn.disabled = !canAudio || !online;
+    // 断线时自动退出连续对话，避免空转
+    if (!online && contMode) setContinuousMode(false);
+}
+
+// 会话内最近一条 AI 文本（用于 llm 去重显示）与最近一条播报文本（用于 tts 去重显示）
+let lastAiText = '';
+let lastTtsText = '';
+let lastSttText = '';
+
+// ============================================================
+// 对话历史留存：只存问答文本，攒批上报后端
+//   落盘位置：data/chat_history/<设备ID>/<日期>.jsonl
+//   user      ← 语音识别结果 / 手动输入
+//   assistant ← llm 文本（优先），本轮没有 llm 时用播报文本兜底
+//   告警插播没有对应的用户提问，不计入问答历史
+// ============================================================
+let chatQueue = [];
+let chatFlushTimer = null;
+let userTurnPending = false;   // 本轮已有用户提问，等待 AI 回复
+let savedAssistantText = '';   // 本轮已记录的 AI 回复（防重复）
+let turnTtsText = '';          // 本轮播报文本（无 llm 时兜底）
+let lastSttRec = { text: '', at: 0 };
+
+// 同一句话 3 秒内重复上报视为同一条（服务端可能重复推送同一识别结果）
+function isDuplicateStt(t) {
+    const now = Date.now();
+    if (t === lastSttRec.text && now - lastSttRec.at < 3000) return true;
+    lastSttRec = { text: t, at: now };
+    return false;
+}
+
+function queueChat(role, text) {
+    text = (text || '').trim();
+    if (!text) return;
+    chatQueue.push({ role, text, ts: Date.now() });
+    if (chatQueue.length >= 20) { flushChatQueue(); return; }
+    if (chatFlushTimer) clearTimeout(chatFlushTimer);
+    chatFlushTimer = setTimeout(flushChatQueue, 800);
+}
+
+function flushChatQueue() {
+    if (chatFlushTimer) { clearTimeout(chatFlushTimer); chatFlushTimer = null; }
+    if (!chatQueue.length) return Promise.resolve();
+    const messages = chatQueue;
+    chatQueue = [];
+    return fetch(SERVER + '/api/voice/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ device_id: DEVICE_ID, session_id: sessionId, messages }),
+        keepalive: true,
+    }).catch((e) => console.warn('对话历史保存失败（不影响对话）：', e));
+}
+
+function beginUserTurn(text) {
+    queueChat('user', text);
+    userTurnPending = true;
+    savedAssistantText = '';
+    turnTtsText = '';
+}
+
+function saveAssistantText(text) {
+    const t = (text || '').trim();
+    if (!t || t === savedAssistantText) return;
+    savedAssistantText = t;
+    queueChat('assistant', t);
+}
+
+// 页面隐藏/卸载时把剩余记录发出去，避免关小窗丢最后几条
+window.addEventListener('pagehide', flushChatQueue);
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushChatQueue(); });
+
+// ---- 历史对话抽屉 ----
+const historyDrawer = document.getElementById('chatHistoryDrawer');
+const historyList = document.getElementById('historyList');
+const historyDate = document.getElementById('historyDate');
+const historySearch = document.getElementById('historySearch');
+
+function historyQuery() {
+    const date = historyDate.value;
+    const q = historySearch.value.trim();
+    let s = '?device_id=' + encodeURIComponent(DEVICE_ID);
+    if (date) s += '&date=' + encodeURIComponent(date);
+    if (q) s += '&q=' + encodeURIComponent(q);
+    return s;
+}
+
+function renderChatHistory(rows) {
+    if (!rows.length) {
+        historyList.innerHTML = '<div class="history-empty">暂无对话记录</div>';
+        return;
+    }
+    historyList.innerHTML = '';
+    rows.forEach((r) => {
+        const item = document.createElement('div');
+        item.className = 'history-item ' + (r.role === 'user' ? 'user' : 'assistant');
+        const meta = document.createElement('div');
+        meta.className = 'h-meta';
+        meta.textContent = (r.date || '') + ' ' + (r.time || '') + ' · '
+            + (r.role === 'user' ? '我' : '小智');
+        const text = document.createElement('div');
+        text.className = 'h-text';
+        text.textContent = r.text || '';
+        item.appendChild(meta);
+        item.appendChild(text);
+        historyList.appendChild(item);
+    });
+    historyList.scrollTop = historyList.scrollHeight;
+}
+
+async function loadChatHistory() {
+    historyList.innerHTML = '<div class="history-empty">加载中…</div>';
+    try {
+        const res = await fetch(SERVER + '/api/voice/chat/history' + historyQuery());
+        const data = await res.json();
+        if (data.status !== 'success') throw new Error(data.message || '查询失败');
+        const cur = historyDate.value;
+        const dates = data.dates || [];
+        historyDate.innerHTML = '<option value="">全部日期</option>'
+            + dates.map((d) => '<option value="' + d + '">' + d + '</option>').join('');
+        historyDate.value = (cur && dates.indexOf(cur) >= 0) ? cur : '';
+        renderChatHistory(data.messages || []);
+    } catch (e) {
+        historyList.innerHTML = '<div class="history-empty">加载失败：' + e.message + '</div>';
+    }
+}
+
+async function openChatHistory() {
+    await flushChatQueue();  // 先把缓冲区里的记录写进去，保证刚说的话也能查到
+    historyDrawer.classList.remove('hidden');
+    loadChatHistory();
+}
+
+document.getElementById('chatHistoryBtn').addEventListener('click', openChatHistory);
+document.getElementById('historyCloseBtn').addEventListener('click', () => {
+    historyDrawer.classList.add('hidden');
+});
+document.getElementById('historyQueryBtn').addEventListener('click', loadChatHistory);
+document.getElementById('historyDate').addEventListener('change', loadChatHistory);
+document.getElementById('historySearch').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') loadChatHistory();
+});
+document.getElementById('historyExportBtn').addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.href = SERVER + '/api/voice/chat/export' + historyQuery();
+    a.download = '';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+});
+
+// ---- 消息处理 ----
+function handleMessage(data) {
+    if (typeof data === 'string') {
+        let obj;
+        try { obj = JSON.parse(data); } catch (e) { return; }
+        const type = obj.type;
+        if (type === 'hello') {
+            sessionId = obj.session_id;
+            setConnState(true, '已连接');
+            addMsg('sys', pcmMode
+                ? '与小智连接成功（兼容语音模式，145 服务端转码），可以开始对话'
+                : '与小智连接成功，可以开始对话');
+            startHeartbeat();
+        } else if (type === 'stt') {
+            // 识别文本：连续对话时回显；无论是否连续都记入历史
+            const t = (obj.text || '').trim();
+            if (t) {
+                if (!isDuplicateStt(t)) beginUserTurn(t);
+                if (contMode && t !== lastSttText) {
+                    lastSttText = t;
+                    addMsg('user', t);
+                }
+            }
+        } else if (type === 'llm') {
+            // AI 文字回复（比 TTS 音频早到，先显示文字）
+            if (obj.text && obj.text.trim()) {
+                const t = obj.text.trim();
+                if (t !== lastAiText) {
+                    lastAiText = t;
+                    addMsg('ai', t);
+                }
+                if (userTurnPending) saveAssistantText(t);
+            }
+            // 连续对话兜底：若服务端没有 TTS，2.5 秒后自动续听
+            if (contMode && contPhase === 'waiting' && !contLlmTimer) {
+                contLlmTimer = setTimeout(() => {
+                    contLlmTimer = null;
+                    if (contMode && contPhase === 'waiting') scheduleNextListening(0);
+                }, 2500);
+            }
+        } else if (type === 'tts') {
+            const state = obj.state;
+            if (state === 'start') {
+                if (!contMode) addMsg('sys', '小智：开始播报...');
+                lastAiText = '';
+                lastTtsText = '';
+                // 部分服务器把整句播报文本放在 start 消息里
+                if (obj.text && obj.text.trim()) {
+                    lastTtsText = obj.text.trim();
+                    addMsg('tts', '播报：' + lastTtsText);
+                    if (userTurnPending) turnTtsText += lastTtsText;
+                }
+                // 确保 AudioContext 已激活（浏览器自动播放策略要求用户手势后）
+                if (audioCtx && audioCtx.state !== 'running') audioCtx.resume();
+                // 连续对话：进入播报阶段，暂停聆听
+                if (contMode) {
+                    contPhase = 'playing';
+                    clearContTimers();
+                    // 告警播报等插播场景：正在聆听时先丢弃本轮，等播报结束再续听
+                    if (recording) stopRecording({ auto: true, discard: true });
+                    // 播报异常未收到 stop 时兜底续听
+                    contWaitTimer = setTimeout(() => {
+                        contWaitTimer = null;
+                        if (contMode && contPhase === 'playing') scheduleNextListening(0);
+                    }, 60000);
+                    syncContUI();
+                }
+            } else if (state === 'sentence_start' && obj.text) {
+                const t = obj.text.trim();
+                if (t && t !== lastTtsText) {
+                    lastTtsText = t;
+                    addMsg('tts', '播报：' + t);
+                    if (userTurnPending) turnTtsText += t;
+                }
+            } else if (state === 'stop') {
+                if (!contMode) addMsg('sys', '播报结束');
+                // 本轮问答收尾：没有 llm 文本时用播报文本兜底，保证问答成对落盘
+                if (userTurnPending) {
+                    if (!savedAssistantText && turnTtsText) saveAssistantText(turnTtsText);
+                    userTurnPending = false;
+                    turnTtsText = '';
+                }
+                // 连续对话：播报结束后续听下一轮
+                if (contMode) {
+                    contPhase = 'waiting';
+                    lastSttText = '';
+                    scheduleNextListening(500);
+                }
+            }
+        } else if (type === 'ping') {
+            sendText({ type: 'pong' });
+        } else if (type === 'pong') {
+            // 心跳应答
+        } else {
+            console.log('recv text:', data);
+        }
+    } else {
+        // 二进制：Opus 音频帧（TTS 24kHz）
+        handleAudioFrame(data);
+    }
+}
+
+// ---- 音频解码播放（Opus 24kHz → PCM → 播放） ----
+let audioCtx = null;
+let audioDecoder = null;
+let playerNode = null;
+let playerGain = null;   // 播放音量增益
+let playerDbg = { queueMs: 0, underruns: 0, peak: 0 };  // 播放侧诊断
+let playTimeline = 0;
+
+async function initAudioPlayback() {
+    if (audioCtx) return true;
+    if (!canVoice) return false;
+    try {
+        // 用默认采样率（48k）播放：Chrome opus 解码输出固定 48k，1:1 透传无重采样损失（音质/音量最佳）
+        audioCtx = new AudioContext();
+        await audioCtx.audioWorklet.addModule(SERVER + '/static/voice-player-processor.js?v=20261127p');
+        playerNode = new AudioWorkletNode(audioCtx, 'player-processor');
+        playerNode.port.onmessage = (e) => {
+            const d = e.data;
+            if (d && d.dbg === 'play') {
+                playerDbg = { queueMs: d.queueMs || 0, underruns: d.underruns || 0, peak: d.peak || 0 };
+                if (diagOn) console.log('[audio] playout peak=' + (d.peak || 0).toFixed(3)
+                    + ' queueMs=' + (d.queueMs || 0) + ' underruns=' + (d.underruns || 0));
+            }
+        };
+        // 播放增益（默认 1.5 倍，可调）
+        playerGain = audioCtx.createGain();
+        playerGain.gain.value = 1.5;
+        playerNode.connect(playerGain);
+        playerGain.connect(audioCtx.destination);
+        // 应用已保存的音量设置
+        const savedVol = localStorage.getItem('voicePlayVolume');
+        if (savedVol) {
+            playerGain.gain.value = parseFloat(savedVol);
+            const volEl = document.getElementById('playVol');
+            if (volEl) volEl.value = savedVol;
+        }
+
+        if (pcmMode) {
+            // 兼容模式：145 已把 Opus 解码成 48k/16bit PCM，直接进播放 worklet
+            audioDecoder = null;
+            return true;
+        }
+        audioDecoder = new AudioDecoder({
+            output: (audioData) => {
+                const ch = new Float32Array(audioData.numberOfFrames);
+                audioData.copyTo(ch, { planeIndex: 0 });
+                _decodedFrames++;
+                if (_decodedFrames % 10 === 1) {
+                    let pk = 0;
+                    for (let i = 0; i < ch.length; i++) {
+                        const a = Math.abs(ch[i]);
+                        if (a > pk) pk = a;
+                    }
+                    console.log('[audio] decoded #' + _decodedFrames + ' rate=' + audioData.sampleRate + ' frames=' + audioData.numberOfFrames + ' peak=' + pk.toFixed(3));
+                }
+                // 传实际采样率，worklet 按实际采样率重采样（Chrome opus 解码输出可能为 48k）
+                playerNode.port.postMessage({ samples: ch, rate: audioData.sampleRate });
+                audioData.close();
+            },
+            error: (e) => console.error('AudioDecoder error:', e),
+        });
+        audioDecoder.configure({ codec: 'opus', sampleRate: 24000, numberOfChannels: 1 });
+        return true;
+    } catch (e) {
+        console.error('init playback failed:', e);
+        return false;
+    }
+}
+
+let playTimestamp = 0;
+let _recvAudioFrames = 0;   // 收到服务器音频帧计数（诊断）
+let _decodedFrames = 0;     // 解码输出帧计数（诊断）
+function handleAudioFrame(buffer) {
+    if (pcmMode) {
+        // 兼容模式：服务端回传 48k 单声道 16bit PCM
+        if (!playerNode) return;
+        _recvAudioFrames++;
+        const i16 = new Int16Array(buffer);
+        const ch = new Float32Array(i16.length);
+        for (let i = 0; i < i16.length; i++) ch[i] = i16[i] / 32768;
+        playerNode.port.postMessage({ samples: ch, rate: 48000 });
+        return;
+    }
+    if (!audioDecoder) return;
+    _recvAudioFrames++;
+    if (_recvAudioFrames % 10 === 1) console.log('[audio] recv #' + _recvAudioFrames + ' size=' + buffer.byteLength);
+    try {
+        const chunk = new EncodedAudioChunk({
+            type: 'key',
+            timestamp: playTimestamp,
+            data: buffer,
+        });
+        playTimestamp += 60000; // 60ms 帧，时间戳递增
+        audioDecoder.decode(chunk);
+    } catch (e) {
+        console.error('decode opus failed:', e);
+    }
+}
+
+// ---- 录音上传（麦克风 → Opus 16kHz → 服务器） ----
+let recStream = null;
+let recSource = null;
+let recorderNode = null;
+let audioEncoder = null;
+let recAudioCtx = null;  // 录音专用 AudioContext（默认采样率，避免 24kHz 下麦克风采集异常）
+let recording = false;
+let audioSending = false;  // 录音会话期间允许发送音频帧；flush 全部发出后才关闭，保证服务器收到完整音频
+let encFrameIndex = 0;
+let recPcm = [];   // 录音原始 PCM 帧（16kHz），用于生成可播放的 WAV
+let recFrameCount = 0;  // 录音已收到的音频帧数（调试用）
+let recPeak = 0;        // 录音电平峰值（调试用）
+let lastRecFrameAt = 0;     // 最近一次收到录音帧的时间（链路存活唯一判据）
+let recChainStale = false;  // 帧流中断标记：下次 startRecording 强制重建录音链路
+let recRecoverCount = 0;    // 10 秒窗口内的自动恢复次数（防止反复抖动无限重建/刷屏）
+let lastRecoverAt = 0;      // 上次自动恢复时间
+let recWatchdogTimer = null;
+let agcGain = 1;            // 平滑自动增益（跨帧保持，避免逐帧跳变造成"断断续续")
+let wakeLock = null;        // 录音期间保持屏幕常亮，避免平板自动锁屏挂起音频
+let recDiagTimer = null;    // 录音诊断日志计时器
+let xzHudEl = null;         // ?diag=1 诊断浮层
+let xzHudFrames = 0;        // 浮层统计窗口内帧数
+let xzHudAt = performance.now();
+let xzHudFps = 0;
+let recDiagFrames = 0;      // 诊断窗口内收到的帧数
+let recDiagAt = 0;          // 诊断窗口起点
+
+// 单独测试麦克风：5 秒内实时显示电平，判断浏览器能否采到声音
+let micTestStream = null;
+let micTestCtx = null;
+async function testMicLevel() {
+    const info = document.getElementById('micInfo');
+    const btn = document.getElementById('micTestBtn');
+    if (!hasMediaApi) {
+        info.textContent = '当前页面不是 HTTPS，浏览器已禁用麦克风；请用 HTTPS 或 App 打开';
+        return;
+    }
+    if (micTestCtx) { micTestCtx.close(); micTestStream.getTracks().forEach(t => t.stop()); micTestCtx = null; micTestStream = null; }
+    try {
+        btn.disabled = true;
+        btn.textContent = '测试中...';
+        micTestStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        micTestCtx = new AudioContext();
+        const src = micTestCtx.createMediaStreamSource(micTestStream);
+        const analyser = micTestCtx.createAnalyser();
+        analyser.fftSize = 2048;
+        src.connect(analyser);
+        const data = new Uint8Array(analyser.fftSize);
+        let maxPeak = 0, count = 0;
+        await new Promise((resolve) => {
+            const iv = setInterval(() => {
+                analyser.getByteTimeDomainData(data);
+                let peak = 0;
+                for (let i = 0; i < data.length; i++) {
+                    const v = Math.abs(data[i] - 128) / 128;
+                    if (v > peak) peak = v;
+                }
+                if (peak > maxPeak) maxPeak = peak;
+                count++;
+                info.textContent = '测试中 ' + count + '/10 秒，当前电平 ' + peak.toFixed(3) + '，请对着麦克风说话';
+                if (count >= 10) {
+                    clearInterval(iv);
+                    info.textContent = '测试完成，最大电平 ' + maxPeak.toFixed(3) +
+                        (maxPeak > 0.05 ? '（麦克风正常）' : '（浏览器未采到声音：设备或权限问题）');
+                    resolve();
+                }
+            }, 500);
+        });
+    } catch (e) {
+        info.textContent = '麦克风测试失败：' + (e.name || e) + '（请在地址栏权限中允许麦克风）';
+    } finally {
+        if (micTestCtx) micTestCtx.close();
+        if (micTestStream) micTestStream.getTracks().forEach(t => t.stop());
+        micTestCtx = null; micTestStream = null;
+        btn.disabled = false;
+        btn.textContent = '测试麦克风';
+    }
+}
+
+// 枚举播放设备（扬声器/耳机等），填充输出下拉
+async function loadAudioDevices() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const outs = devices.filter(d => d.kind === 'audiooutput');
+        const sel = document.getElementById('sinkSelect');
+        const cur = sel.value;
+        sel.innerHTML = '';
+        const def = document.createElement('option');
+        def.value = '';
+        def.textContent = '默认播放设备';
+        sel.appendChild(def);
+        outs.forEach((d, i) => {
+            const opt = document.createElement('option');
+            opt.value = d.deviceId;
+            opt.textContent = d.label || ('播放设备 ' + (i + 1));
+            sel.appendChild(opt);
+        });
+        if (cur) sel.value = cur;
+    } catch (e) {
+        console.error('enumerate output devices failed:', e);
+    }
+}
+
+// 枚举麦克风设备，填充选择下拉（需要授权后才能看到设备名）
+async function loadMicDevices() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+        const info = document.getElementById('micInfo');
+        if (info) info.textContent = '当前页面不是 HTTPS，浏览器已禁用麦克风';
+        return;
+    }
+    try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const mics = devices.filter(d => d.kind === 'audioinput');
+        const sel = document.getElementById('micSelect');
+        const cur = sel.value;
+        sel.innerHTML = '';
+        mics.forEach((m, i) => {
+            const opt = document.createElement('option');
+            opt.value = m.deviceId;
+            opt.textContent = m.label || ('麦克风 ' + (i + 1));
+            sel.appendChild(opt);
+        });
+        if (mics.length > 0) {
+            sel.style.display = 'inline-block';
+            document.getElementById('micInfo').textContent = '';
+        } else {
+            document.getElementById('micInfo').textContent = '未检测到麦克风设备';
+        }
+        if (cur) sel.value = cur;
+    } catch (e) {
+        console.error('enumerate mics failed:', e);
+    }
+}
+
+async function initRecording() {
+    if (recStream) return true;
+    if (!canVoice) return false;
+    if (!hasMediaApi) {
+        addMsg('sys', '当前页面不是 HTTPS，浏览器已禁用麦克风；请用 HTTPS 或 App 打开');
+        return false;
+    }
+    try {
+        const sel = document.getElementById('micSelect');
+        const micId = sel && sel.value ? sel.value : undefined;
+        // 显式开启回声消除/降噪/自动增益，避免侧音回放啸叫
+        // 可用 ?ns=0 / ?agc=0 在平板上做 A/B：关闭浏览器降噪或自动增益，排查"断断续续"是否由音频处理引起
+        const baseAudio = {
+            echoCancellation: true,
+            noiseSuppression: !XZ_NS_OFF,
+            autoGainControl: !XZ_AGC_OFF,
+            channelCount: { ideal: 1 },
+            sampleRate: { ideal: 48000 }
+        };
+        let constraints = { audio: baseAudio };
+        if (micId) {
+            try {
+                constraints = { audio: { ...baseAudio, deviceId: { exact: micId } } };
+                recStream = await navigator.mediaDevices.getUserMedia(constraints);
+            } catch (e) {
+                // 指定设备不可用，回退默认设备
+                console.warn('指定麦克风不可用，回退默认：', e);
+                recStream = await navigator.mediaDevices.getUserMedia({ audio: baseAudio });
+            }
+        } else {
+            recStream = await navigator.mediaDevices.getUserMedia(constraints);
+        }
+        await loadMicDevices(); // 授权后刷新设备名
+        // 监听麦克风轨道状态（设备被占用/系统休眠时会 muted 或 ended）
+        const micTrack = recStream.getAudioTracks()[0];
+        if (micTrack) {
+            micTrack.addEventListener('mute', () => console.warn('[REC] 麦克风轨道 muted：', recDiag()));
+            micTrack.addEventListener('unmute', () => console.log('[REC] 麦克风轨道恢复 unmute：', recDiag()));
+            micTrack.addEventListener('ended', () => console.warn('[REC] 麦克风轨道 ended：', recDiag()));
+        }
+        // 录音用独立 AudioContext（固定 48000，保证 3:1 整数降采样到 16k）
+        recAudioCtx = new AudioContext({ sampleRate: 48000 });
+        const recCtxRef = recAudioCtx;
+        recCtxRef.addEventListener('statechange', () => {
+            console.warn('[REC] AudioContext 状态变化 ->', recCtxRef.state);
+        });
+        await recAudioCtx.audioWorklet.addModule(SERVER + '/static/voice-recorder-processor.js?v=20261127');
+        await recAudioCtx.resume();
+        recSource = recAudioCtx.createMediaStreamSource(recStream);
+        recorderNode = new AudioWorkletNode(recAudioCtx, 'recorder-processor');
+        console.log('REC INIT OK, recCtxRate=' + recAudioCtx.sampleRate);
+        // 同步侧音勾选状态（默认关）
+        recorderNode.port.postMessage({ cmd: 'playback', on: document.getElementById('playbackCheck').checked });
+        // 回放（侧音）由 recorder worklet 内部直通输出到扬声器，无跨线程卡顿
+        recorderNode.connect(recAudioCtx.destination);
+        recorderNode.port.onmessage = (e) => {
+            // worklet 持续上报帧（无论是否在录音）：帧流是否到达是链路存活的唯一判据，
+            // 长时间后台/系统睡眠后 AudioContext 可能显示 running 但渲染线程已停止出帧
+            lastRecFrameAt = performance.now();
+            if (recording) {
+                recFrameCount++;
+                recDiagFrames++;
+                if (diagOn) xzHudFrames++;
+                // 计算电平峰值（判断是否真正录到声音）
+                let pk = 0;
+                for (let i = 0; i < e.data.length; i++) {
+                    const v = Math.abs(e.data[i]);
+                    if (v > pk) pk = v;
+                }
+                recPeak = pk;
+                // 连续对话：把麦克风帧交给前端 VAD 判断"是否说完"
+                if (contMode && contPhase === 'listening') handleVadFrame(e.data);
+                // 平滑自动增益：目标增益按帧峰值算，但实际增益按固定系数缓慢跟随；
+                // 旧实现每帧在 1x~4x 之间跳变，平板远场麦下会忽大忽小，ASR 听起来"断断续续"
+                let samples = e.data;
+                if (!XZ_AGC_OFF) {
+                    let target = 1;
+                    if (pk >= 0.01 && pk < 0.32) target = Math.min(3.5, 0.3 / pk);
+                    const k = target > agcGain ? 0.25 : 0.06;   // 起得快、落得慢；低于 0.01 的底噪不放大
+                    agcGain += (target - agcGain) * k;
+                    if (agcGain > 1.02) {
+                        const g = agcGain;
+                        samples = new Float32Array(e.data.length);
+                        for (let i = 0; i < e.data.length; i++) {
+                            let v = e.data[i] * g;
+                            if (v > 1) v = 1; else if (v < -1) v = -1;
+                            samples[i] = v;
+                        }
+                    }
+                }
+                // 保存 PCM 帧（增益后，生成可播放的 WAV 用）
+                recPcm.push(new Float32Array(samples));
+                if (pcmMode) {
+                    // 兼容模式：直接发 16k/16bit 单声道 PCM，由 145 转成 Opus
+                    if (audioSending && ws && ws.readyState === WebSocket.OPEN) {
+                        const i16 = new Int16Array(samples.length);
+                        for (let i = 0; i < samples.length; i++) {
+                            const v = samples[i] < -1 ? -1 : (samples[i] > 1 ? 1 : samples[i]);
+                            i16[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+                        }
+                        ws.send(i16.buffer);
+                    }
+                } else {
+                    // 收到 60ms PCM 帧（16kHz/960 samples），编码为 Opus 发送
+                    try {
+                        const audioData = new AudioData({
+                            format: 'f32-planar',
+                            sampleRate: 16000,
+                            numberOfFrames: samples.length,
+                            numberOfChannels: 1,
+                            timestamp: encFrameIndex * 60000,
+                            data: samples,
+                        });
+                        encFrameIndex++;
+                        audioEncoder.encode(audioData);
+                    } catch (err) {
+                        console.error('encode failed:', err);
+                    }
+                }
+            }
+        };
+        recSource.connect(recorderNode);
+
+        if (!pcmMode) {
+            audioEncoder = new AudioEncoder({
+                output: (chunk) => {
+                    // audioSending 在录音会话期间为 true，直到 flush() 全部帧发出后才关闭
+                    if (audioSending && ws && ws.readyState === WebSocket.OPEN) {
+                        const buf = new ArrayBuffer(chunk.byteLength);
+                        chunk.copyTo(buf);
+                        ws.send(buf);
+                    }
+                },
+                error: (e) => console.error('AudioEncoder error:', e),
+            });
+            audioEncoder.configure({
+                codec: 'opus',
+                sampleRate: 16000,
+                numberOfChannels: 1,
+                bitrate: 32000,
+                // format:'opus' 输出裸 Opus 帧（默认是 Ogg 封装，服务器无法解析）；frameDuration 单位是微秒
+                opus: { format: 'opus', frameDuration: 60000 },
+            });
+        }
+        return true;
+    } catch (e) {
+        console.error('init recording failed:', e);
+        return false;
+    }
+}
+
+// 录音链路诊断快照（用于定位长时间运行后"听不到声音"）
+function recDiag() {
+    const track = recStream && recStream.getAudioTracks()[0];
+    return {
+        track: track ? track.readyState : 'none',
+        muted: track ? track.muted : null,
+        ctx: recAudioCtx ? recAudioCtx.state : 'none',
+        ctxRate: recAudioCtx ? recAudioCtx.sampleRate : null,
+        node: !!recorderNode,
+        encoder: pcmMode ? 'pcm' : (audioEncoder ? audioEncoder.state : 'none'),
+        recording,
+    };
+}
+
+// 录音链路是否仍然可用：长时间运行后 AudioContext 可能被挂起、麦克风轨道可能 ended/muted
+function isRecordingAlive() {
+    const track = recStream && recStream.getAudioTracks()[0];
+    return !!(recStream && track && track.readyState === 'live' && !track.muted
+        && recAudioCtx && recSource && recorderNode
+        && (pcmMode || (audioEncoder && audioEncoder.state !== 'closed')));
+}
+
+// 释放录音链路资源（不含 UI 与界面状态）
+function releaseRecording() {
+    try { if (recorderNode) recorderNode.disconnect(); } catch (e) { /* 忽略 */ }
+    try { if (recSource) recSource.disconnect(); } catch (e) { /* 忽略 */ }
+    try { if (recStream) recStream.getTracks().forEach(t => t.stop()); } catch (e) { /* 忽略 */ }
+    try { if (audioEncoder) audioEncoder.close(); } catch (e) { /* 忽略 */ }
+    try { if (recAudioCtx) recAudioCtx.close(); } catch (e) { /* 忽略 */ }
+    recorderNode = null;
+    recSource = null;
+    recStream = null;
+    recAudioCtx = null;
+    audioEncoder = null;
+    stopRecDiag();
+    releaseWakeLock();
+}
+
+// 开始录音前确保链路可用：优先恢复被挂起的录音 AudioContext，失效或帧流中断则重建
+async function ensureRecordingReady() {
+    const before = recDiag();
+    // 静态检查全部正常但帧流早已中断（页面长时间后台/系统睡眠后 AudioContext "假活"）→ 强制重建
+    if (!recChainStale && isRecordingAlive() && lastRecFrameAt
+        && performance.now() - lastRecFrameAt > 3000) {
+        console.warn('[REC] 链路静态正常但 '
+            + Math.round(performance.now() - lastRecFrameAt) + 'ms 未收到音频帧，判定假活：', before);
+        recChainStale = true;
+    }
+    if (!recChainStale && isRecordingAlive()) {
+        if (recAudioCtx.state !== 'running') {
+            console.warn('[REC] 录音上下文非运行态，尝试恢复：', before);
+            try { await recAudioCtx.resume(); } catch (e) {
+                console.warn('[REC] 录音上下文恢复失败，将重建：', e);
+            }
+        }
+        if (recAudioCtx.state === 'running') {
+            console.log('[REC] 链路正常：', recDiag());
+            return true;
+        }
+        console.warn('[REC] 恢复后仍不可用，重建链路：', recDiag());
+    } else if (recChainStale) {
+        console.warn('[REC] 帧流中断（长时间后台/睡眠后常见），强制重建链路：', before);
+    } else {
+        console.warn('[REC] 链路已失效，重建：', before);
+    }
+    releaseRecording();
+    recChainStale = false;
+    const ok = await initRecording();
+    console.log('[REC] 重建' + (ok ? '成功：' : '失败：'), recDiag());
+    return ok;
+}
+
+// 录音期间申请屏幕常亮：平板自动锁屏/息屏会挂起浏览器音频渲染，导致录音断断续续
+async function acquireWakeLock() {
+    try {
+        if (!('wakeLock' in navigator) || !navigator.wakeLock || !navigator.wakeLock.request) return;
+        if (wakeLock && !wakeLock.released) return;
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+        console.log('[REC] 已申请屏幕常亮');
+    } catch (e) {
+        console.warn('[REC] 屏幕常亮申请失败：', e);
+    }
+}
+function releaseWakeLock() {
+    try { if (wakeLock) wakeLock.release(); } catch (e) { /* 忽略 */ }
+    wakeLock = null;
+}
+// 页面重新可见时若仍在录音，重新申请常亮（切换应用会释放 Wake Lock）
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && recording) acquireWakeLock();
+});
+
+// 录音诊断：每 5 秒输出帧率/采样率/WS 缓冲/增益；正常帧率约 16.7 帧/秒
+function startRecDiag() {
+    stopRecDiag();
+    recDiagFrames = 0;
+    recDiagAt = performance.now();
+    recDiagTimer = setInterval(() => {
+        if (!recording) return;
+        const now = performance.now();
+        const fps = recDiagFrames * 1000 / Math.max(1, now - recDiagAt);
+        recDiagFrames = 0;
+        recDiagAt = now;
+        console.log('[REC-DIAG] fps=' + fps.toFixed(1)
+            + ' ctxRate=' + (recAudioCtx ? recAudioCtx.sampleRate : 'none')
+            + ' ctx=' + (recAudioCtx ? recAudioCtx.state : 'none')
+            + ' peak=' + recPeak.toFixed(3)
+            + ' agc=' + agcGain.toFixed(2)
+            + ' wsBuf=' + (ws ? ws.bufferedAmount : -1)
+            + ' frames=' + recFrameCount);
+    }, 5000);
+}
+function stopRecDiag() {
+    if (recDiagTimer) { clearInterval(recDiagTimer); recDiagTimer = null; }
+}
+
+// 诊断浮层：?diag=1 或连点标题徽标 5 次开启，不用开发者工具也能看音频链状态
+function renderDiagHud() {
+    if (!diagOn) {
+        if (xzHudEl) xzHudEl.style.display = 'none';
+        return;
+    }
+    if (!xzHudEl) {
+        xzHudEl = document.createElement('div');
+        xzHudEl.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99999;padding:7px 10px;' +
+            'border-radius:8px;background:rgba(4,10,18,.82);border:1px solid rgba(56,189,248,.35);' +
+            'color:#7dd3fc;font:11px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre;pointer-events:none;';
+        document.body.appendChild(xzHudEl);
+    }
+    xzHudEl.style.display = 'block';
+    const track = recStream && recStream.getAudioTracks()[0];
+    xzHudEl.textContent =
+        '录音 ' + (recording ? 'ON' : 'off')
+        + '  fps ' + xzHudFps.toFixed(1)
+        + '  ctx ' + (recAudioCtx ? recAudioCtx.sampleRate : '-')
+        + '  peak ' + recPeak.toFixed(3)
+        + '  agc ' + (XZ_AGC_OFF ? 'off' : agcGain.toFixed(2))
+        + '\nmic ' + (track ? track.readyState + (track.muted ? '/muted' : '') : '-')
+        + '  ws ' + (ws ? ws.readyState : '-') + ' buf ' + (ws ? ws.bufferedAmount : -1)
+        + '\n播放 queue ' + playerDbg.queueMs + 'ms  underrun ' + playerDbg.underruns
+        + '  recv ' + _recvAudioFrames;
+}
+setInterval(() => {
+    if (!diagOn) return;
+    const now = performance.now();
+    xzHudFps = xzHudFrames * 1000 / Math.max(1, now - xzHudAt);
+    xzHudFrames = 0;
+    xzHudAt = now;
+    renderDiagHud();
+}, 1000);
+// 连点带"智"字的徽标 5 次切换诊断浮层（App 内无控制台时用）
+(function () {
+    const badge = document.querySelector('header .brand-badge');
+    if (!badge) return;
+    let taps = [];
+    badge.style.cursor = 'pointer';
+    badge.addEventListener('click', () => {
+        const now = Date.now();
+        taps = taps.filter(t => now - t < 2000);
+        taps.push(now);
+        if (taps.length >= 5) {
+            taps = [];
+            diagOn = !diagOn;
+            if (diagOn) { xzHudAt = performance.now(); xzHudFrames = 0; }
+            renderDiagHud();
+        }
+    });
+})();
+
+// 录音帧看门狗：录音中超过 2 秒收不到 worklet 帧 → 链路已中断（页面长时间后台/系统睡眠后
+// Chrome 常见：AudioContext 显示 running、轨道显示 live，但渲染线程已停止出帧），
+// 自动重建链路并重开本轮录音，解决"页面放久了就识别不到声音"
+function startRecWatchdog() {
+    stopRecWatchdog();
+    lastRecFrameAt = performance.now();
+    recWatchdogTimer = setInterval(() => {
+        if (!recording || recStarting) return;
+        if (document.visibilityState === 'hidden') return;  // 后台时浏览器会挂起音频，不在后台重建
+        const now = performance.now();
+        const idleMs = now - lastRecFrameAt;
+        if (idleMs < 2000) return;  // 帧流正常（恢复计数按时间窗口重置，避免抖动时无限重建）
+        if (!lastRecoverAt || now - lastRecoverAt > 10000) recRecoverCount = 0;
+        recRecoverCount++;
+        lastRecoverAt = now;
+        console.warn('[REC] ' + Math.round(idleMs) + 'ms 未收到音频帧，自动恢复（第 ' + recRecoverCount + ' 次）：', recDiag());
+        if (recRecoverCount > 3) {
+            recRecoverCount = 0;
+            addMsg('sys', '录音链路多次自动恢复失败，已停止。请检查系统麦克风设备与权限后重试');
+            if (contMode) setContinuousMode(false);
+            else stopRecording({ auto: true, discard: true });
+            return;
+        }
+        recChainStale = true;  // 强制下次 startRecording 重建链路
+        if (contMode) {
+            restartListenSilently();  // 丢弃本轮，静默重开（会按 stale 标记重建链路）
+        } else {
+            stopRecording({ auto: true, discard: true })
+                .then(() => startRecording())
+                .then((ok) => { if (ok) addMsg('sys', '检测到录音中断，已自动恢复，请重新说话'); })
+                .catch(() => addMsg('sys', '录音中断自动恢复失败，请重新点击"点击说话"'));
+        }
+    }, 1000);
+}
+
+function stopRecWatchdog() {
+    if (recWatchdogTimer) { clearInterval(recWatchdogTimer); recWatchdogTimer = null; }
+}
+
+async function startRecording() {
+    if (recStarting) return false; // 防重入：初始化未完成时忽略重复点击
+    recStarting = true;
+    try {
+        if (!await initAudioPlayback()) return false;
+        if (!await ensureRecordingReady()) {
+            addMsg('sys', '无法访问麦克风：请点击浏览器地址栏的麦克风权限图标，选择"允许"后重试');
+            return false;
+        }
+        // 播放上下文恢复失败不应中断录音（后台过久时 resume 可能被浏览器拒绝）
+        try {
+            if (audioCtx && audioCtx.state !== 'running') await audioCtx.resume();
+        } catch (e) {
+            console.warn('[PLAY] 播放上下文恢复失败（不影响录音）：', e);
+        }
+        recording = true;
+        audioSending = true;
+        agcGain = 1;
+        if (recorderNode) recorderNode.port.postMessage({ cmd: 'rec', on: true });
+        encFrameIndex = 0;
+        recPcm = [];
+        recFrameCount = 0;
+        recPeak = 0;
+        acquireWakeLock();   // 防止平板自动锁屏把录音挂起
+        sendText({ type: 'listen', state: 'start' });
+        setTalkBtnUI(true);
+        startRecordTimer();
+        startRecWatchdog();  // 帧流看门狗：录音中帧停 2 秒自动重建链路
+        startRecDiag();
+        return true;
+    } finally {
+        recStarting = false;
+    }
+}
+
+// opts.auto=true：连续对话自动结束（不改按钮文案、不提示空录音）
+// opts.discard=true：丢弃本轮音频（不生成回放消息）
+async function stopRecording(opts) {
+    const auto = !!(opts && opts.auto);
+    const discard = !!(opts && opts.discard);
+    recording = false;
+    stopRecWatchdog();
+    stopRecDiag();
+    releaseWakeLock();
+    if (recorderNode) recorderNode.port.postMessage({ cmd: 'rec', on: false });
+    // 等待编码器输出并发送完所有剩余音频帧，再通知服务器"说完了"，
+    // 避免最后几帧被丢弃导致服务器 ASR 识别为空（第一句话没反应）
+    // 加超时：链路已断时 flush 可能永不返回，会卡住界面（按钮停在"点击结束"）与自动恢复
+    try {
+        if (audioEncoder) {
+            let flushTimer = null;
+            const flushP = audioEncoder.flush();
+            flushP.catch(() => { /* 超时后 flush 再失败时避免未捕获拒绝 */ });
+            try {
+                await Promise.race([
+                    flushP,
+                    new Promise((_, rej) => { flushTimer = setTimeout(() => rej(new Error('flush timeout')), 1000); }),
+                ]);
+            } finally {
+                if (flushTimer) clearTimeout(flushTimer);  // 竞速成功也要清掉，否则 1 秒后抛未捕获拒绝
+            }
+        }
+    } catch (e) {
+        console.warn('[REC] 编码器 flush 超时/失败（链路已断），直接结束本轮：', e);
+    }
+    audioSending = false;
+    sendText({ type: 'listen', state: 'stop' });
+    if (!auto) {
+        setTalkBtnUI(false);
+        stopRecordTimer();
+    }
+    // 生成可点击播放的语音消息（连续对话自动模式不生成，避免刷屏）
+    if (!discard && !auto && recPcm.length > 0) {
+        const total = recPcm.reduce((a, f) => a + f.length, 0);
+        const merged = new Float32Array(total);
+        let off = 0;
+        for (const f of recPcm) { merged.set(f, off); off += f.length; }
+        const secs = (merged.length / 16000).toFixed(1);
+        addVoiceMsg(pcmToWavUrl(merged), secs);
+        recPcm = [];
+    } else if (!discard && !auto) {
+        addMsg('sys', '未采集到麦克风音频（帧数 ' + recFrameCount + '，电平 ' + recPeak.toFixed(3) + '），请检查麦克风');
+        recPcm = [];
+    } else {
+        recPcm = [];
+    }
+    console.log('[REC] 本轮结束：frames=' + recFrameCount + ', peak=' + recPeak.toFixed(4), recDiag());
+}
+
+// PCM(Float32Array, 16kHz) → WAV Blob URL，用于点击播放录音
+function pcmToWavUrl(samples) {
+    // 响度归一化：目标 RMS 0.18（把弱录音拉响，解决"第二段声音小"），峰值 0.9 限幅防削波
+    let peak = 0, sumSq = 0;
+    for (let i = 0; i < samples.length; i++) {
+        const v = samples[i];
+        const a = v < 0 ? -v : v;
+        sumSq += v * v;
+        if (a > peak) peak = a;
+    }
+    let gain = 1;
+    if (peak > 0.001) {
+        const rms = Math.sqrt(sumSq / samples.length);
+        const gRms = rms > 0.0001 ? 0.18 / rms : 0;
+        const gPeak = 0.9 / peak;
+        // 取 RMS 与峰值两者中较小的增益，且不低于 1（不压缩原本就响的录音）
+        gain = Math.max(1, Math.min(gRms, gPeak));
+    }
+    const numChannels = 1, sampleRate = 16000, bitsPerSample = 16;
+    const bytesPerSample = bitsPerSample / 8;
+    const dataSize = samples.length * bytesPerSample;
+    const buffer = new ArrayBuffer(44 + dataSize);
+    const view = new DataView(buffer);
+    const writeStr = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
+    writeStr(0, 'RIFF'); view.setUint32(4, 36 + dataSize, true); writeStr(8, 'WAVE');
+    writeStr(12, 'fmt '); view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true); view.setUint16(22, numChannels, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * numChannels * bytesPerSample, true);
+    view.setUint16(32, numChannels * bytesPerSample, true);
+    view.setUint16(34, bitsPerSample, true);
+    writeStr(36, 'data'); view.setUint32(40, dataSize, true);
+    let o = 44;
+    for (let i = 0; i < samples.length; i++) {
+        let s = Math.max(-1, Math.min(1, samples[i] * gain));
+        view.setInt16(o, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+        o += 2;
+    }
+    return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+}
+
+// 可点击播放的语音消息
+// 回放走 Web Audio（playerGain 音量滑块可调，decodeAudioData 按 WAV 头采样率正确解码重采样）
+function addVoiceMsg(blobUrl, seconds) {
+    const box = document.getElementById('chatMessages');
+    const div = document.createElement('div');
+    div.className = 'msg user';
+    const btn = document.createElement('button');
+    btn.className = 'voice-play-btn';
+    const label = '▶ 播放录音 ' + seconds + 's';
+    btn.textContent = label;
+    let curSrc = null;
+    btn.onclick = async () => {
+        if (curSrc) { curSrc.stop(); curSrc = null; btn.textContent = label; return; }
+        try {
+            if (!audioCtx) {
+                const ok = await initAudioPlayback();
+                if (!ok) { btn.textContent = '播放不可用（浏览器不支持）'; return; }
+            }
+            if (audioCtx.state !== 'running') await audioCtx.resume();
+            const buf = await fetch(blobUrl).then(r => r.arrayBuffer());
+            const decoded = await audioCtx.decodeAudioData(buf);
+            // 诊断日志：确认采样率与电平是否正常
+            const d = decoded.getChannelData(0);
+            let pk = 0;
+            for (let i = 0; i < d.length; i++) {
+                const a = Math.abs(d[i]);
+                if (a > pk) pk = a;
+            }
+            console.log('[rec] replay rate=' + decoded.sampleRate + ' frames=' + decoded.length + ' peak=' + pk.toFixed(3));
+            if (pk < 0.01) {
+                btn.textContent = '录音电平过弱，请重录';
+                return;
+            }
+            const src = audioCtx.createBufferSource();
+            src.buffer = decoded;
+            src.connect(playerGain);
+            src.onended = () => { curSrc = null; btn.textContent = label; };
+            curSrc = src;
+            btn.textContent = '⏸ 播放中...';
+            src.start();
+        } catch (err) {
+            console.error('录音回放失败:', err);
+            btn.textContent = '▶ 播放失败，请重试';
+        }
+    };
+    div.appendChild(btn);
+    // 录音消息底部显示时间
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.textContent = formatTime(new Date());
+    div.appendChild(meta);
+    box.appendChild(div);
+    trimChatMessages();
+    box.scrollTop = box.scrollHeight;
+}
+
+// 当前时间格式化（HH:MM:SS）
+function formatTime(d) {
+    const p = (n) => String(n).padStart(2, '0');
+    return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+}
+
+// 使用说明卡片时间
+const usageTimeEl = document.getElementById('usageTime');
+if (usageTimeEl) usageTimeEl.textContent = formatTime(new Date());
+
+// 对话记录上限：防止长时间保持连接（持续监听告警）时页面元素无限增长导致内存溢出
+const MAX_MSG = 200;
+function trimChatMessages() {
+    const box = document.getElementById('chatMessages');
+    while (box.children.length > MAX_MSG) {
+        // 跳过"使用说明"卡片，只删说明之后最旧的消息
+        const first = box.firstElementChild;
+        if (!first) break;
+        const target = (first.classList && first.classList.contains('usage') && first.nextElementSibling)
+            ? first.nextElementSibling : first;
+        box.removeChild(target);
+    }
+}
+
+// ---- 界面辅助 ----
+function addMsg(kind, text) {
+    const box = document.getElementById('chatMessages');
+    const div = document.createElement('div');
+    div.className = 'msg ' + kind;
+    div.textContent = text;
+    // 消息底部显示发送时间
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.textContent = formatTime(new Date());
+    div.appendChild(meta);
+    box.appendChild(div);
+    trimChatMessages();
+    box.scrollTop = box.scrollHeight;
+}
+
+const talkBtn = document.getElementById('talkBtn');
+let recStarting = false;  // 录音初始化防重入标志
+function setTalkBtnUI(rec) {
+    if (contMode) return;  // 连续对话时按钮文案由 syncContUI 统一管理
+    if (rec) {
+        talkBtn.classList.add('recording');
+        talkBtn.textContent = '点击结束';
+    } else {
+        talkBtn.classList.remove('recording');
+        talkBtn.textContent = '点击说话';
+    }
+}
+
+// 录音时长显示
+let recTimer = null; let recSec = 0;
+function startRecordTimer() {
+    recSec = 0;
+    if (recTimer) clearInterval(recTimer);
+    recTimer = setInterval(() => {
+        recSec++;
+        const hint = document.getElementById('talkHint');
+        if (contMode) {
+            hint.textContent = VAD.hasSpeech
+                ? '正在聆听…（说完停顿 ' + (getSilenceMs() / 1000).toFixed(1) + ' 秒自动发送）'
+                : '正在聆听…请直接说话';
+            return;
+        }
+        // 显示调试信息：秒数 / 收到的帧数 / 电平（判断麦克风是否采到声音）
+        hint.textContent =
+            '录音中：' + recSec + ' 秒（帧 ' + recFrameCount + '，电平 ' + recPeak.toFixed(3) + '，松开结束）';
+    }, 1000);
+}
+function stopRecordTimer() {
+    if (recTimer) clearInterval(recTimer);
+    recTimer = null;
+    document.getElementById('talkHint').textContent = '点击"点击说话"按钮开始录音，再点击一次结束，即可与小智对话';
+}
+
+// ============================================================
+// 连续对话（前端 VAD）：说完停顿 N 秒自动发送，播报完自动续听
+//   off → listening（录音+VAD）→ waiting（等回复）→ playing（播报，不判定）
+//   播报结束后回到 listening，循环往复，直到再次点击按钮关闭
+// ============================================================
+let contMode = false;          // 连续对话总开关
+let contPhase = 'off';         // off | listening | waiting | playing
+let contRestartTimer = null;   // 下一轮监听启动计时
+let contWaitTimer = null;      // 等待服务端回复看门狗
+let contLlmTimer = null;       // 无 TTS 时的兜底续听
+
+const VAD_SPEECH_CONFIRM_MS = 180;  // 连续有声多久才算"开口"
+const VAD_MIN_SPEECH_MS = 300;      // 本轮至少说多久才自动发送
+const VAD_NO_SPEECH_MS = 8000;      // 开启后多久没开口则静默重开一轮
+const VAD_MAX_LISTEN_MS = 30000;    // 单轮最长录音（防止无限收音）
+const VAD = {
+    noiseFloor: 0.004,   // 自适应噪声底
+    speechStartAt: 0,    // 当前连续发声起点
+    lastVoiceAt: 0,      // 最后一次检测到声音
+    totalSpeechMs: 0,    // 本轮累计发声时长
+    hasSpeech: false,    // 本轮是否已确认开口
+    listenStartAt: 0,    // 本轮开始时间
+};
+
+function getSilenceMs() {
+    const el = document.getElementById('silenceSelect');
+    return el ? (parseInt(el.value, 10) || 1000) : 1000;
+}
+
+function resetVad() {
+    const now = performance.now();
+    VAD.noiseFloor = 0.004;
+    VAD.speechStartAt = 0;
+    VAD.lastVoiceAt = now;
+    VAD.totalSpeechMs = 0;
+    VAD.hasSpeech = false;
+    VAD.listenStartAt = now;
+}
+
+function clearContTimers() {
+    if (contRestartTimer) { clearTimeout(contRestartTimer); contRestartTimer = null; }
+    if (contWaitTimer) { clearTimeout(contWaitTimer); contWaitTimer = null; }
+    if (contLlmTimer) { clearTimeout(contLlmTimer); contLlmTimer = null; }
+}
+
+// 同步连续对话按钮/说话按钮的界面状态
+function syncContUI() {
+    const btn = document.getElementById('contBtn');
+    if (!btn) return;
+    btn.classList.toggle('active', contMode);
+    if (!contMode) {
+        btn.textContent = '连续对话';
+        talkBtn.disabled = !canVoice;
+        talkBtn.classList.remove('recording');
+        talkBtn.textContent = '点击说话';
+        return;
+    }
+    if (contPhase === 'listening') btn.textContent = '正在聆听 · 点击退出';
+    else if (contPhase === 'playing') btn.textContent = '正在播报 · 点击退出';
+    else btn.textContent = '等待回复 · 点击退出';
+    talkBtn.disabled = true;
+    talkBtn.classList.remove('recording');
+    talkBtn.textContent = '连续对话中';
+}
+
+// 安排下一轮聆听（delay 毫秒后启动）
+function scheduleNextListening(delay) {
+    clearContTimers();
+    contRestartTimer = setTimeout(() => {
+        contRestartTimer = null;
+        if (!contMode) return;
+        if (recording) return;  // 已在聆听，避免重复启动
+        contPhase = 'listening';
+        resetVad();
+        syncContUI();
+        document.getElementById('talkHint').textContent = '正在聆听…请直接说话';
+        startRecording().then((ok) => {
+            if (!ok) {
+                addMsg('sys', '连续对话已停止：麦克风初始化失败');
+                setContinuousMode(false);
+            }
+        }).catch((e) => {
+            console.error('[REC] 连续对话启动异常：', e);
+            addMsg('sys', '连续对话已停止：录音启动异常');
+            setContinuousMode(false);
+        });
+    }, delay || 0);
+}
+
+// 说完（VAD 判定静音）→ 自动发送
+function autoFinishListening() {
+    if (!recording) return;
+    contPhase = 'waiting';
+    syncContUI();
+    stopRecording({ auto: true });
+    contWaitTimer = setTimeout(() => {
+        contWaitTimer = null;
+        if (contMode && contPhase === 'waiting') scheduleNextListening(0);
+    }, 15000);
+}
+
+// 一直没人说话 → 丢弃本轮音频，静默重开
+function restartListenSilently() {
+    if (!recording) return;
+    contPhase = 'waiting';
+    stopRecording({ auto: true, discard: true });
+    scheduleNextListening(300);
+}
+
+// 逐帧能量 VAD（60ms 一帧）：自适应噪声底 + 双阈值滞回
+function handleVadFrame(samples) {
+    if (!samples || !samples.length) return;
+    const now = performance.now();
+    let sumSq = 0;
+    for (let i = 0; i < samples.length; i++) sumSq += samples[i] * samples[i];
+    const rms = Math.sqrt(sumSq / samples.length);
+    const threshold = Math.max(0.012, VAD.noiseFloor * 2.5);
+    const isSpeech = rms > threshold;
+
+    if (isSpeech) {
+        if (!VAD.speechStartAt) VAD.speechStartAt = now;
+        VAD.lastVoiceAt = now;
+        VAD.totalSpeechMs += 60;
+        if (now - VAD.speechStartAt >= VAD_SPEECH_CONFIRM_MS) VAD.hasSpeech = true;
+    } else {
+        VAD.speechStartAt = 0;
+        // 静音时缓慢跟踪环境噪声
+        VAD.noiseFloor = VAD.noiseFloor * 0.97 + rms * 0.03;
+    }
+
+    // 已开口 + 静音达到阈值 + 说得够长 → 自动发送
+    if (VAD.hasSpeech && now - VAD.lastVoiceAt >= getSilenceMs() && VAD.totalSpeechMs >= VAD_MIN_SPEECH_MS) {
+        autoFinishListening();
+        return;
+    }
+    // 一直没开口 → 静默重开
+    if (!VAD.hasSpeech && now - VAD.listenStartAt >= VAD_NO_SPEECH_MS) {
+        restartListenSilently();
+        return;
+    }
+    // 单轮超长 → 强制发送
+    if (now - VAD.listenStartAt >= VAD_MAX_LISTEN_MS) {
+        autoFinishListening();
+    }
+}
+
+// 开启/关闭连续对话（供按钮与首页小窗 iframe 调用）
+function setContinuousMode(on) {
+    on = !!on;
+    if (on) {
+        if (contMode) return;
+        if (!canVoice) {
+            addMsg('sys', '当前浏览器不支持语音功能，无法开启连续对话');
+            return;
+        }
+        if (!ws || ws.readyState !== WebSocket.OPEN) {
+            addMsg('sys', '未连接服务器，无法开启连续对话');
+            return;
+        }
+        // 在用户手势内激活播放链路，避免自动播报被浏览器拦截
+        if (audioCtx && audioCtx.state !== 'running') audioCtx.resume();
+        contMode = true;
+        recRecoverCount = 0;  // 新一轮连续对话，重置恢复计数
+        lastSttText = '';
+        syncContUI();
+        scheduleNextListening(0);
+    } else {
+        if (!contMode) return;
+        contMode = false;
+        contPhase = 'off';
+        clearContTimers();
+        if (recording) stopRecording({ auto: true });
+        syncContUI();
+        stopRecordTimer();
+    }
+}
+
+// 供首页小窗（同源 iframe）控制
+window.setContinuousMode = setContinuousMode;
+window.getContinuousMode = function () { return contMode; };
+
+// 心跳：服务器约 15 秒判定断线，定期发 ping 保活
+function startHeartbeat() {
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
+    heartbeatTimer = setInterval(() => {
+        if (ws && ws.readyState === WebSocket.OPEN) sendText({ type: 'ping' });
+    }, 5000);
+}
+
+// ---- 事件绑定 ----
+// 设备ID：编辑 / 保存（修改后立即重连，保持固定ID方便后台管理）
+document.getElementById('editDeviceIdBtn').addEventListener('click', () => {
+    const input = document.getElementById('deviceIdInput');
+    input.value = DEVICE_ID;
+    input.style.display = 'inline-block';
+    document.getElementById('deviceIdText').style.display = 'none';
+    document.getElementById('saveDeviceIdBtn').style.display = 'inline-block';
+    document.getElementById('editDeviceIdBtn').style.display = 'none';
+    input.focus();
+    input.select();
+});
+document.getElementById('saveDeviceIdBtn').addEventListener('click', () => {
+    const v = document.getElementById('deviceIdInput').value.trim();
+    if (!v || v.length > 64 || /\s/.test(v)) {
+        alert('设备ID格式不正确：不能为空、不能含空格、长度不超过64个字符');
+        return;
+    }
+    localStorage.setItem('xiaozhi_device_id', v);
+    DEVICE_ID = v;
+    // 稳定ID变了，会话级 WS 设备ID同步重建，避免继续沿用旧前缀
+    WS_DEVICE_ID = makeRuntimeDeviceId();
+    sessionStorage.setItem('xiaozhi_ws_device_id', WS_DEVICE_ID);
+    document.getElementById('deviceIdText').textContent = '设备ID: ' + v;
+    document.getElementById('deviceIdText').style.display = 'inline';
+    document.getElementById('deviceIdInput').style.display = 'none';
+    document.getElementById('saveDeviceIdBtn').style.display = 'none';
+    document.getElementById('editDeviceIdBtn').style.display = 'inline-block';
+    // 用新设备ID立即重连
+    if (ws && ws.readyState === WebSocket.OPEN) { ws.onclose = null; ws.close(); }
+    ws = null;
+    connect();
+    addMsg('sys', '设备ID已修改，正在用新ID重新连接...');
+});
+
+// 点击说话：点击开始录音，再点击结束
+talkBtn.addEventListener('click', () => {
+    if (recording) stopRecording();
+    else {
+        recRecoverCount = 0;  // 手动重新开始，重置恢复计数
+        startRecording().catch((e) => {
+            console.error('[REC] 启动录音异常：', e);
+            addMsg('sys', '启动录音失败，请重试');
+        });
+    }
+});
+
+// 连续对话开关
+document.getElementById('contBtn').addEventListener('click', () => {
+    setContinuousMode(!contMode);
+});
+
+// 静音判定时长（记忆到 localStorage，监听中修改立即生效）
+document.getElementById('silenceSelect').addEventListener('change', (e) => {
+    localStorage.setItem('voiceSilenceMs', e.target.value);
+});
+(function restoreSilenceSelect() {
+    const saved = localStorage.getItem('voiceSilenceMs');
+    const el = document.getElementById('silenceSelect');
+    if (saved && el && Array.prototype.some.call(el.options, (o) => o.value === saved)) {
+        el.value = saved;
+    }
+})();
+
+// 切换麦克风：释放旧录音流，下次录音用新设备
+document.getElementById('micSelect').addEventListener('change', async () => {
+    if (recording) await stopRecording({ auto: true, discard: true });
+    releaseRecording(); // 关闭旧 AudioContext/轨道，避免上下文累积
+    if (contMode) scheduleNextListening(300);
+});
+
+document.getElementById('playbackCheck').addEventListener('change', (e) => {
+    if (recorderNode) recorderNode.port.postMessage({ cmd: 'playback', on: e.target.checked });
+});
+
+// 播放音量调节（实时生效 + localStorage 记忆）
+document.getElementById('playVol').addEventListener('input', (e) => {
+    const v = parseFloat(e.target.value);
+    document.getElementById('playVolVal').textContent = v.toFixed(1);
+    if (playerGain) playerGain.gain.value = v;
+    localStorage.setItem('voicePlayVolume', String(v));
+});
+
+// 播放测试音（1kHz，走同一播放链路，用于区分网页/系统音量问题）
+document.getElementById('toneBtn').addEventListener('click', async () => {
+    await initAudioPlayback();
+    if (!audioCtx) return;
+    await audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.frequency.value = 1000;
+    g.gain.value = 0.5;
+    osc.connect(g);
+    g.connect(playerGain || audioCtx.destination);
+    osc.start();
+    setTimeout(() => { osc.stop(); g.disconnect(); }, 1500);
+});
+
+// 麦克风单独测试
+document.getElementById('micTestBtn').addEventListener('click', testMicLevel);
+
+// 切换播放设备（AudioContext.setSinkId，需要 Chrome 110+ 且需用户手势）
+document.getElementById('sinkSelect').addEventListener('change', async (e) => {
+    const id = e.target.value;
+    if (!audioCtx || !id) return;
+    try {
+        await audioCtx.setSinkId(id);
+        console.log('播放设备已切换:', id);
+    } catch (err) {
+        console.error('切换播放设备失败（浏览器可能不支持）:', err);
+    }
+});
+
+document.getElementById('sendBtn').addEventListener('click', sendTextMessage);
+document.getElementById('textInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') sendTextMessage();
+});
+
+function sendTextMessage() {
+    const input = document.getElementById('textInput');
+    const text = input.value.trim();
+    if (!text) return;
+    // 在用户手势内激活 AudioContext，确保能播放语音
+    if (audioCtx && audioCtx.state !== 'running') audioCtx.resume();
+    addMsg('user', text);
+    beginUserTurn(text);
+    if (!sendText({ type: 'listen', state: 'detect', text: text })) {
+        addMsg('sys', '未连接服务器');
+    }
+    input.value = '';
+}
+
+// ---- 启动 ----
+// 安全上下文检测：Chrome 仅允许 HTTPS 或 localhost 使用麦克风
+if (!window.isSecureContext) {
+    const w = document.getElementById('secureWarn');
+    w.style.display = 'block';
+    w.innerHTML = '⚠️ 当前页面不是安全来源（HTTPS/localhost），<b>浏览器已禁止麦克风</b>。<br>' +
+        '解决：在 Chrome 地址栏输入 <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>，' +
+        '添加 <code>' + location.origin + '</code> 并重启浏览器；或用本机浏览器访问 <code>http://192.168.1.145:8010/xiaozhi</code> 测试。';
+    document.getElementById('talkBtn').disabled = true;
+    document.getElementById('micTestBtn').disabled = true;
+}
+initAudioPlayback().then(ok => {
+    if (!ok) {
+        setConnState(false, '浏览器不支持音频播放');
+    }
+});
+loadMicDevices();  // 页面加载即枚举麦克风设备
+loadAudioDevices();  // 页面加载即枚举播放设备
+connect();
+
+// 页面关闭时清理资源
+window.addEventListener('beforeunload', () => {
+    if (recStream) recStream.getTracks().forEach(t => t.stop());
+    if (recAudioCtx) recAudioCtx.close();
+    if (ws) ws.close();
+    if (audioDecoder) audioDecoder.close();
+    if (audioEncoder) audioEncoder.close();
+});
+</script>
+</body>
+</html>
