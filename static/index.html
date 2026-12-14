@@ -84,6 +84,11 @@
   #twinEmpty.show{display:flex}
   #twinEmpty b{display:block;font-size:18px;font-weight:500;color:#d8ecff;margin-bottom:8px}
   #twinEmpty span{font-size:12px;color:#6c8aa6}
+  #inspectEmpty{display:none;flex:1;flex-direction:column;align-items:center;justify-content:center;
+    text-align:center;padding:40px 20px;color:var(--sub)}
+  #inspectEmpty.show{display:flex}
+  #inspectEmpty b{display:block;font-size:18px;font-weight:500;color:var(--tx);margin-bottom:8px}
+  #inspectEmpty span{font-size:13px}
   .panel-hd{display:flex;align-items:center;gap:8px;padding:14px 22px;border-bottom:1px solid var(--line);
     background:var(--card);flex-wrap:wrap}
   .panel-hd h2{font-size:16px;font-weight:600;margin-right:auto}
@@ -221,6 +226,24 @@
     padding:10px 22px;border-radius:8px;font-size:13px;z-index:99;opacity:0;transition:.3s;pointer-events:none;
     box-shadow:0 8px 24px rgba(31,35,41,.25)}
   .toast.show{opacity:1}
+  /* ---------- 离线大提醒 ---------- */
+  .offline-banner{position:fixed;top:18px;left:50%;transform:translateX(-50%) translateY(-160%);
+    z-index:10000;display:flex;align-items:center;gap:16px;padding:14px 22px;border-radius:16px;
+    background:linear-gradient(135deg,#dc2626,#991b1b);color:#fff;opacity:0;pointer-events:none;
+    box-shadow:0 14px 40px rgba(153,27,27,.5);transition:transform .28s ease,opacity .28s ease;
+    border:1px solid rgba(255,255,255,.25);max-width:calc(100vw - 24px)}
+  .offline-banner.show{transform:translateX(-50%) translateY(0);opacity:1;pointer-events:auto}
+  .offline-banner .ob-ic{font-size:30px;line-height:1}
+  .offline-banner .ob-t{font-size:20px;font-weight:700;letter-spacing:1px}
+  .offline-banner .ob-s{font-size:13px;opacity:.92;margin-top:3px}
+  .offline-banner button{background:#fff!important;color:#b91c1c!important;border:none;
+    padding:9px 18px;border-radius:9px;font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer}
+  @media(max-width:520px){
+    .offline-banner{gap:10px;padding:12px 14px}
+    .offline-banner .ob-t{font-size:17px}
+    .offline-banner .ob-s{font-size:11.5px}
+    .offline-banner .ob-ic{font-size:24px}
+  }
   /* ---------- 新告警弹窗 ---------- */
   .alert-popups{position:fixed;right:22px;top:78px;z-index:9997;display:flex;flex-direction:column;
     gap:10px;width:min(380px,calc(100vw - 32px));pointer-events:none}
@@ -612,7 +635,7 @@
         <button class="navbtn" data-p="voice"><span class="ic">🎙</span><span class="t">实时对讲</span></button>
       </div>
       <div class="navgroup"><div class="navtitle">监控</div>
-        <button class="navbtn" data-p="data"><span class="ic">📊</span><span class="t">环境与电池</span></button>
+        <button class="navbtn" data-p="data"><span class="ic">📊</span><span class="t">环境与设备</span></button>
         <button class="navbtn" data-p="inspect"><span class="ic">🔍</span><span class="t">仪表巡检</span></button>
         <button class="navbtn" data-p="twin"><span class="ic">🛰</span><span class="t">3D看板</span></button>
         <button class="navbtn" data-p="portal"><span class="ic">🧰</span><span class="t">工具门户</span></button>
@@ -627,6 +650,7 @@
     </div>
     <div class="aside-foot"><span class="dot off" id="connDot"></span><span id="connTxt">未连接</span>
       <div style="margin-top:10px"><button class="btn ghost" style="padding:6px 12px;font-size:12px" id="btnSrvSet">服务器设置</button>
+      <button class="btn ghost" style="padding:6px 12px;font-size:12px;display:none" id="btnUpdate">检查更新</button>
       <button class="btn ghost" style="padding:6px 12px;font-size:12px;display:none" id="btnAdmin">管理</button>
       <button class="btn ghost" style="padding:6px 12px;font-size:12px" id="btnNotice">提醒：开</button>
       <button class="btn ghost" style="padding:6px 12px;font-size:12px" id="btnLogout">退出</button></div>
@@ -666,9 +690,9 @@
       </div>
       <div class="panel-body"><div class="peers" id="peers"></div></div>
     </div>
-    <!-- 环境与电池（合并页；环境接口支持 ?station= 台站过滤） -->
+    <!-- 环境、电池与发射机（合并页；环境接口支持 ?station= 台站过滤） -->
     <div class="panel" id="p-data">
-      <div class="panel-hd"><h2>环境与电池</h2><span class="muted" id="envTime"></span>
+      <div class="panel-hd"><h2>环境、电池与发射机</h2><span class="muted" id="envTime"></span>
         <div class="seg" id="envTabs">
           <button class="segbtn on" data-tab="live">实时</button>
           <button class="segbtn" data-tab="hist">历史</button>
@@ -746,6 +770,7 @@
       <div class="inspect-wrap">
         <iframe id="inspectFrame" title="仪表巡检" allow="fullscreen"></iframe>
       </div>
+      <div id="inspectEmpty"><div><b>仪表巡检未开放</b><span>目前仅「宁波中波台」接入仪表识别设备</span></div></div>
     </div>
     <!-- 3D 看板（内嵌 Three.js 场景 + 全量数据） -->
     <div class="panel" id="p-twin">
@@ -839,6 +864,12 @@
 
 <div class="unread-tip" id="unreadTip" title="点击跳到未读会话"></div>
 <div class="toast" id="toast"></div>
+<div class="offline-banner" id="offlineBanner">
+  <span class="ob-ic">⚠️</span>
+  <div><div class="ob-t">已离线</div>
+    <div class="ob-s">连接已断开，正在自动重连；请检查网络或是否已在其他设备登录</div></div>
+  <button class="btn" id="btnReconnect">重新连接</button>
+</div>
 <div class="alert-popups" id="alertPopups"></div>
 
 <!-- 小智小浮窗（右下角，可缩放，切页面不中断） -->
@@ -909,6 +940,7 @@
 const $=s=>document.querySelector(s), $$=s=>document.querySelectorAll(s);
 const AV_COLORS=["#3370ff","#7f3bf5","#00b259","#ff8800","#f54a45","#00a8b5","#d83bd8","#5244d8"];
 let STATIONS=[], me="", room="广播", chatWs=null, voiceWs=null;
+let chatPingTimer=null, chatLastMsg=0, reconnectTimer=null, reconnectDelay=3000;
 const voiceOnline=new Set(), msgStore={};
 // ---- 账号 ----
 const ADMIN_ID="管理员";
@@ -961,9 +993,41 @@ function beep(){
     });
   }catch(e){}
 }
+// 原生通知桥：Capacitor WebView 不支持 Web Notification，改用 App 内原生插件
+function nativeNotify(title,body,tag){
+  try{
+    const cap=window.Capacitor;
+    if(!cap||typeof cap.isNativePlatform!=="function"||!cap.isNativePlatform())return false;
+    const p=cap.Plugins&&cap.Plugins.StationLinkNotify;
+    if(!p)return false;
+    p.notify({title:title,body:body,tag:tag||"station-link"});
+    return true;
+  }catch(e){return false}
+}
+// 原生后台连接：把当前会话交给前台服务，划掉 App 后仍能收私聊/告警通知
+function nativeChatPlugin(){
+  try{
+    const cap=window.Capacitor;
+    if(!cap||typeof cap.isNativePlatform!=="function"||!cap.isNativePlatform())return null;
+    const p=cap.Plugins&&cap.Plugins.StationLinkNotify;
+    return p&&p.setChatSession?p:null;
+  }catch(e){return null}
+}
+function syncNativeChatSession(){
+  const p=nativeChatPlugin();
+  if(!p||!SERVER||!me)return;
+  try{ p.setChatSession({server:SERVER,station:me,name:$("#myName").value||"",notice:noticeOn}); }catch(e){}
+}
+function clearNativeChatSession(){
+  const p=nativeChatPlugin();
+  if(!p)return;
+  try{ p.clearChatSession(); }catch(e){}
+}
 function desktopNotify(from,text){
-  if(!noticeOn||!("Notification" in window)||Notification.permission!=="granted")return;
+  if(!noticeOn)return;
   if(!document.hidden&&document.hasFocus())return;
+  if(nativeNotify(from+" 发来消息",text,"msg-"+from))return;
+  if(!("Notification" in window)||Notification.permission!=="granted")return;
   try{
     const n=new Notification(from+" 发来消息",{body:text,tag:"station-link",silent:true});
     n.onclick=()=>{window.focus();n.close()};
@@ -1005,6 +1069,7 @@ $("#btnNotice").onclick=async()=>{
   noticeOn=!noticeOn;
   localStorage.setItem("sl_notice",noticeOn?"1":"0");
   renderNoticeBtn();
+  syncNativeChatSession();
   if(noticeOn){
     initAudio();
     await askNotice();
@@ -1044,6 +1109,43 @@ function setServer(v){
 }
 const api=p=>SERVER+p;
 const wsUrl=p=>SERVER.replace(/^http/,"ws")+p;
+
+// ---------------- App 内更新（仅 APP 生效；网页版隐藏） ----------------
+function updaterPlugin(){
+  const cap=window.Capacitor;
+  return cap&&cap.isNativePlatform&&cap.isNativePlatform()?cap.Plugins&&cap.Plugins.StationLinkUpdater:null;
+}
+function updateBase(){
+  try{ return "http://"+new URL(SERVER).hostname+"/dl"; }catch(e){ return ""; }
+}
+async function checkUpdate(manual){
+  const p=updaterPlugin();
+  if(!p){ if(manual)toast("当前版本不支持应用内更新，请安装新版 APK"); return; }
+  if(!SERVER){ if(manual)toast("请先填写服务器地址并连接"); return; }
+  const base=updateBase(); if(!base){ if(manual)toast("服务器地址无效"); return; }
+  try{
+    const info=await p.getVersion();
+    // 版本清单由原生拉取，避免 WebView 访问 /dl 时的跨域限制
+    const meta=await p.fetchManifest({url:base+"/station-link.json"});
+    if(!meta||!meta.versionCode){ if(manual)toast("服务器上没有更新信息"); return; }
+    if(Number(meta.versionCode)<=Number(info.versionCode)){
+      if(manual)toast("已是最新版本 v"+info.versionName);
+      return;
+    }
+    const notes=meta.notes?"\n"+meta.notes:"";
+    if(!confirm(`发现新版本 ${meta.versionName}（当前 ${info.versionName}）${notes}\n\n是否下载并安装？`))return;
+    toast("正在下载更新…");
+    const url=new URL(meta.url||"station-link.apk",base+"/").href;
+    await p.downloadAndInstall({url:url,md5:meta.md5||""});
+    toast("下载完成，请在系统弹窗中确认安装");
+  }catch(e){
+    if(manual)toast("更新失败："+(e&&(e.message||e)||"未知错误"));
+  }
+}
+if(NATIVE){
+  const ub=$("#btnUpdate");
+  if(ub){ ub.style.display=""; ub.onclick=()=>checkUpdate(true); }
+}
 
 async function loadStations(){
   const r=await fetch(api("/api/stations"),{cache:"no-store"}).then(r=>r.json());
@@ -1122,24 +1224,18 @@ $("#btnConnect").onclick=async()=>{
   me=identity;
   localStorage.setItem("sl_name",$("#myName").value);
   if(me!==ADMIN_ID)localStorage.setItem("sl_station",me);
+  syncNativeChatSession();
+  xzApplyStationFilter();
+  applyInspectAccess();
   fillMonStations();
   $("#login").style.display="none"; $("#app").classList.add("show");
   $("#meLabel").textContent=(me===ADMIN_ID?"管理员登录 · ":"当前台站 · ")+me;
   $("#btnAdmin").style.display=(AUTH&&AUTH.user.perms.includes("admin"))?"":"none";
   $("#btnLogs").style.display=(AUTH&&AUTH.user.perms.includes("admin"))?"":"none";
-  const q=`?station=${encodeURIComponent(me)}&name=${encodeURIComponent($("#myName").value)}`;
   const xf=$("#xzFrame"); if(xf)xf.removeAttribute("src");   // 重连时换到新服务器
   $("#xzFloat").classList.add("hidden"); $("#xzFab").classList.remove("hidden","off");
   $("#xzFabLabel").textContent="小智"; xzFilterLoaded=false;
-  try{ chatWs&&chatWs.close(); }catch(e){}
-  try{ voiceWs&&voiceWs.close(); }catch(e){}
-  chatWs=new WebSocket(wsUrl("/ws/chat")+q);
-  chatWs.onopen=()=>setConn(true);
-  chatWs.onclose=()=>setConn(false);
-  chatWs.onmessage=e=>onChat(JSON.parse(e.data));
-  voiceWs=new WebSocket(wsUrl("/ws/voice")+q);
-  voiceWs.onmessage=e=>onSignaling(JSON.parse(e.data));
-  voiceWs.onclose=()=>{ if(inRoom)leaveVoice(false); };
+  openSockets();
   renderRooms(); renderPeers(); preloadCallAnnounce();
   $$(".panel").forEach(x=>x.classList.remove("on"));
   $$(".navbtn").forEach(x=>x.classList.remove("on"));
@@ -1156,19 +1252,75 @@ $("#btnSrvSet").onclick=()=>{
   const xf=$("#xzFrame"); if(xf)xf.removeAttribute("src");   // 断开旧服务器的小智连接
   $("#xzFloat").classList.add("hidden"); $("#xzFab").classList.remove("hidden","off");
   $("#xzFabLabel").textContent="小智"; xzFilterLoaded=false;
-  try{ chatWs&&chatWs.close(); }catch(e){}
-  try{ voiceWs&&voiceWs.close(); }catch(e){}
+  if(chatWs){ chatWs.onopen=chatWs.onclose=chatWs.onmessage=null; try{ chatWs.close(); }catch(e){} }
+  if(voiceWs){ voiceWs.onmessage=voiceWs.onclose=null; try{ voiceWs.close(); }catch(e){} }
   chatWs=voiceWs=null;
+  stopChatPing(); clearReconnect();
+  clearNativeChatSession();
+  offlineShow(false);
   $("#app").classList.remove("show");
   $("#login").style.display="flex";
   $("#srvAddr").focus();
 };
-$("#btnLogout").onclick=()=>{ localStorage.removeItem("sl_auth"); location.reload(); };
+$("#btnLogout").onclick=()=>{ clearNativeChatSession(); localStorage.removeItem("sl_auth"); location.reload(); };
 function setConn(on){
   $("#connDot").className="dot "+(on?"on":"off");
   $("#connTxt").textContent=on?"已连接":"已断开";
   const t=$("#tbDot"); if(t)t.className="dot "+(on?"on":"off");
+  offlineShow(!on&&!!me&&$("#app").classList.contains("show"));
 }
+function offlineShow(on){
+  const el=$("#offlineBanner");
+  if(el)el.classList.toggle("show",!!on);
+}
+function clearReconnect(){ if(reconnectTimer){ clearTimeout(reconnectTimer); reconnectTimer=null; } }
+function stopChatPing(){ if(chatPingTimer){ clearInterval(chatPingTimer); chatPingTimer=null; } }
+function startChatPing(){
+  stopChatPing(); chatLastMsg=Date.now();
+  chatPingTimer=setInterval(()=>{
+    if(!chatWs||chatWs.readyState!==1)return;
+    // 90 秒没有任何下行数据视为假死连接，主动断开触发重连
+    if(Date.now()-chatLastMsg>90000){ try{ chatWs.close(); }catch(e){} return; }
+    try{ chatWs.send(JSON.stringify({type:"ping"})); }catch(e){}
+  },20000);
+}
+function scheduleReconnect(){
+  if(!me||reconnectTimer)return;
+  if(!$("#app").classList.contains("show"))return;
+  const delay=reconnectDelay;
+  reconnectDelay=Math.min(30000,Math.round(reconnectDelay*1.5));
+  reconnectTimer=setTimeout(()=>{
+    reconnectTimer=null;
+    if(!me)return;
+    if(chatWs&&(chatWs.readyState===0||chatWs.readyState===1))return;
+    openSockets();
+  },delay);
+}
+function openSockets(){
+  if(!me)return;
+  clearReconnect();
+  const q=`?station=${encodeURIComponent(me)}&name=${encodeURIComponent($("#myName").value||"")}`;
+  if(chatWs){ chatWs.onopen=chatWs.onclose=chatWs.onmessage=null; try{ chatWs.close(); }catch(e){} }
+  if(voiceWs){ voiceWs.onmessage=voiceWs.onclose=null; try{ voiceWs.close(); }catch(e){} }
+  chatWs=new WebSocket(wsUrl("/ws/chat")+q);
+  chatWs.onopen=()=>{ setConn(true); reconnectDelay=3000; startChatPing(); };
+  chatWs.onclose=()=>{ setConn(false); stopChatPing(); scheduleReconnect(); };
+  chatWs.onmessage=e=>{
+    chatLastMsg=Date.now();
+    const m=JSON.parse(e.data);
+    if(m.type==="pong")return;
+    onChat(m);
+  };
+  voiceWs=new WebSocket(wsUrl("/ws/voice")+q);
+  voiceWs.onmessage=e=>onSignaling(JSON.parse(e.data));
+  voiceWs.onclose=()=>{ if(inRoom)leaveVoice(false); };
+}
+$("#btnReconnect").onclick=()=>{ reconnectDelay=3000; openSockets(); toast("正在重新连接…"); };
+// 网络恢复 / 应用回到前台时，若连接已断则立即重连
+addEventListener("online",()=>{ if(me&&(!chatWs||chatWs.readyState>1)){ reconnectDelay=3000; openSockets(); } });
+document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden&&me&&(!chatWs||chatWs.readyState>1)){ reconnectDelay=3000; openSockets(); }
+});
 
 $$(".navbtn").forEach(b=>b.onclick=()=>{
   $$(".navbtn").forEach(x=>x.classList.remove("on"));
@@ -1243,7 +1395,7 @@ async function loadHome(){
         <span class="x" style="color:var(--sub);font-size:12px">${chatOn.has(s)?"聊天在线":"离线"}${voiceOn.has(s)?" · 对讲中":""}</span>
       </div>`).join("");
     const quick=[["voice","🎙","实时对讲"],["xz","🤖","小智"],["twin","🛰","3D看板"],
-                 ["data","📊","环境监控"],["alerts","🚨","告警中心"]]
+                 ["data","📊","环境与设备"],["alerts","🚨","告警中心"]]
       .map(([p,ic,t])=>`<button data-go="${p}"><span class="ic">${ic}</span>${t}</button>`).join("");
 
     box.innerHTML=`
@@ -1432,6 +1584,7 @@ function xzRenderFilter(selected){
   });
 }
 async function xzLoadFilter(){
+  if(xzFilterSync){ try{ await xzFilterSync; }catch(e){} }
   try{
     const did=xzDeviceId();
     const d=await fetch(api("/api/device/stations?device_id="+encodeURIComponent(did)),
@@ -1439,8 +1592,18 @@ async function xzLoadFilter(){
     xzRenderFilter(d.stations||[]);
   }catch(e){ xzRenderFilter([]); }
 }
+// 跟随登录台站自动设置小智报警过滤：台站用户只看本站，管理员看全部
+function xzApplyStationFilter(){
+  const stations=me===ADMIN_ID?[]:[me];
+  xzFilterSync=apiJson("/api/device/stations",{method:"POST",
+    body:JSON.stringify({device_id:xzDeviceId(),stations})})
+    .catch(e=>console.warn("小智台站过滤同步失败:",e))
+    .finally(()=>{ xzFilterSync=null; xzFilterLoaded=false; });
+  return xzFilterSync;
+}
 const XZ_CLOSED="xz_float_closed";
 let xzFilterLoaded=false;
+let xzFilterSync=null;
 function xzFloatShow(){
   const w=$("#xzFloat"), f=$("#xzFrame"), fab=$("#xzFab");
   w.classList.remove("hidden"); fab.classList.add("hidden"); fab.classList.remove("off");
@@ -1580,7 +1743,23 @@ $("#btnXzSave").onclick=async()=>{
 // ---------------- 仪表巡检（自建页面，数据来自 11.69） ----------------
 const INSPECT_PATH="/inspect";
 let inspectLoaded=false;
+function inspectAllowed(){ return me==="宁波中波台" || me===ADMIN_ID; }
+function applyInspectAccess(){
+  const allowed=inspectAllowed();
+  const btn=[...$$(".navbtn")].find(b=>b.dataset.p==="inspect");
+  if(btn)btn.style.display=allowed?"":"none";
+  const empty=$("#inspectEmpty"); if(empty)empty.classList.toggle("show",!allowed);
+  const wrap=$("#p-inspect .inspect-wrap"); if(wrap)wrap.style.display=allowed?"":"none";
+  if(!allowed){
+    const f=$("#inspectFrame");
+    if(f&&f.getAttribute("src")!=="about:blank"){ f.src="about:blank"; inspectLoaded=false; }
+  }
+}
 function inspectOpen(){
+  if(!inspectAllowed()){
+    toast("仪表巡检目前仅开放宁波中波台");
+    return;
+  }
   if(!inspectLoaded){
     inspectLoaded=true;
     $("#inspectFrame").src=api(INSPECT_PATH);
@@ -1624,7 +1803,7 @@ function twinSend(msg){
   if(f&&f.contentWindow) f.contentWindow.postMessage(msg, twinOrigin());
 }
 function twinOpen(){
-  const allowed = me === "宁波中波台";
+  const allowed = me === "宁波中波台" || me === ADMIN_ID;
   $("#twinEmpty").classList.toggle("show", !allowed);
   $("#twinFrame").style.display = allowed ? "block" : "none";
   if(!allowed) return;
@@ -1661,6 +1840,7 @@ function alertNotify(alerts){
   alerts.forEach(a=>{
     const line=`${a.station||"未知台站"} · ${a.description||a.type||"告警"}`;
     if(noticeOn){ beep(); try{ navigator.vibrate&&navigator.vibrate([80,60,80]); }catch(e){} }
+    if(noticeOn&&nativeNotify("🚨 新告警",line,"alert-"+a.id))return;
     if(noticeOn&&"Notification" in window&&Notification.permission==="granted"){
       try{
         const n=new Notification("🚨 新告警",{body:line,tag:"sl-alert-"+a.id});
@@ -2209,6 +2389,12 @@ async function onSignaling(m){
     $("#callSt").textContent=`${m.from} 来电，正在播报提示…`;
     renderCallPeople();
     if(noticeOn)beep();
+    if(noticeOn&&(document.hidden||!document.hasFocus())){
+      const ct=m.from+" 来电", cb="实时对讲来电，正在自动接通";
+      if(!nativeNotify(ct,cb,"call-"+m.from)&&"Notification" in window&&Notification.permission==="granted"){
+        try{ new Notification(ct,{body:cb,tag:"sl-call"}); }catch(e){}
+      }
+    }
     try{ await playCallAnnounce(m.from); }catch(e){}
     $("#callSt").textContent=`${m.from} 来电，正在接通…`;
     try{ await ensureMic(); }
@@ -2256,7 +2442,7 @@ async function loadTtsLog(){
       : `<span class="muted">暂无人工播报记录</span>`;
   }catch(e){ $("#ttsLog").innerHTML=`<span class="muted">播报记录加载失败</span>`; }
 }
-// ---------------- 环境与电池（9090 / 5000 原生还原） ----------------
+// ---------------- 环境 / 电池 / 发射机（9090 / 5000 / Fszx_HZG 原生还原） ----------------
 let envTab="live", envRows=[], envDevices=[];
 let monStation=localStorage.getItem("sl_mon_station")||"宁波中波台";
 const monQuery=()=>monStation?`?station=${encodeURIComponent(monStation)}`:"";

@@ -662,6 +662,9 @@ async def ws_chat(ws: WebSocket, station: str, name: str = ""):
             chat.mark_active(station)   # 任何收发动作都算"正在使用聊天"
             if data.get("type") == "msg" and data.get("text"):
                 await chat.relay(station, data.get("to") or "广播", str(data["text"])[:2000])
+            elif data.get("type") == "ping":
+                # 客户端心跳：用于快速发现假死连接
+                await ws.send_json({"type": "pong"})
             elif data.get("type") == "read":
                 ids = []
                 for x in (data.get("ids") or [])[:200]:
@@ -726,26 +729,26 @@ async def ws_voice(ws: WebSocket, station: str, name: str = ""):
     for st, c in list(voice.clients.items()):
         if st != station:
             await _vsend(c, {"action": "peer-online", "from": station})
-    await ws.send_json({"action": "peers", "peers": voice.online(),
-                        "members": voice.members()})
+    await _vsend(ws, {"action": "peers", "peers": voice.online(),
+                      "members": voice.members()})
     try:
         while True:
             data = await ws.receive_json()
             action = data.get("action")
             to = data.get("to")
             if action == "peers":
-                await ws.send_json({"action": "peers", "peers": voice.online(),
-                                    "members": voice.members()})
+                await _vsend(ws, {"action": "peers", "peers": voice.online(),
+                                  "members": voice.members()})
             elif action == "call" and to != station and voice.clients.get(station) is ws:
                 # 实时呼叫：主叫直接入房，被叫收到 incoming 后自动接通，无需接听
                 if to not in voice.clients:
-                    await ws.send_json({"action": "call-failed", "to": to})
+                    await _vsend(ws, {"action": "call-failed", "to": to})
                 else:
                     was_member = station in voice.room
                     existing = voice.join(station)
                     if not was_member:
-                        await ws.send_json({"action": "joined", "members": voice.members(),
-                                            "peers": existing})
+                        await _vsend(ws, {"action": "joined", "members": voice.members(),
+                                          "peers": existing})
                         for st in existing:
                             c = voice.clients.get(st)
                             if c:
@@ -754,15 +757,15 @@ async def ws_voice(ws: WebSocket, station: str, name: str = ""):
                         await _vsend(voice.clients[to], {"action": "incoming", "from": station})
             elif action == "join" and voice.clients.get(station) is ws:
                 existing = voice.join(station)
-                await ws.send_json({"action": "joined", "members": voice.members(),
-                                    "peers": existing})
+                await _vsend(ws, {"action": "joined", "members": voice.members(),
+                                  "peers": existing})
                 for st in existing:
                     c = voice.clients.get(st)
                     if c:
                         await _vsend(c, {"action": "peer-join", "from": station})
             elif action == "leave" and voice.clients.get(station) is ws:
                 voice.leave(station)
-                await ws.send_json({"action": "left"})
+                await _vsend(ws, {"action": "left"})
                 for st in voice.members():
                     c = voice.clients.get(st)
                     if c:
@@ -1175,25 +1178,29 @@ def _query_transmitters(station: str) -> dict:
             cur.execute(
                 "SELECT t.原始设备ID AS device_id, t.主备类型 AS role_code, "
                 "       t.设备别名 AS alias, t.发射功率 AS nominal_kw, "
-                "       f.频率 AS freq, f.频率名称 AS name, f.频率类型 AS freq_type, "
-                "       l.POWER AS power, l.REPOWER AS reflected, l.SWR AS swr_raw, "
-                "       l.VOLTAGE AS voltage, l.CURRENT AS current, l.TIME AS time "
+                "       f.频率 AS freq, f.频率名称 AS name, f.频率类型 AS freq_type "
                 "FROM 发射机表 t "
-                "LEFT JOIN 发射机最新指标 l ON l.DEVICEID = t.原始设备ID "
                 "LEFT JOIN 频率表 f ON f.频率编号 = t.所属频率 "
                 "WHERE t.所在台站 = %s "
                 "ORDER BY f.频率, t.主备类型 DESC, t.原始设备ID",
                 (station,))
             rows = cur.fetchall()
+            # 视图单独查再在内存合并：与发射机表联查时 MariaDB 会选极慢计划，
+            # 对 875 万行的 Qz_Transmitter_log 做排序，读超时后接口 502。
+            cur.execute(
+                "SELECT DEVICEID, POWER, REPOWER, SWR, VOLTAGE, CURRENT, TIME "
+                "FROM 发射机最新指标")
+            metrics = {str(m.get("DEVICEID") or ""): m for m in cur.fetchall()}
     finally:
         conn.close()
 
     out, latest = [], ""
     for r in rows:
-        power = _num(r.get("power"))
-        reflected = _num(r.get("reflected"))
+        m = metrics.get(str(r.get("device_id") or ""), {})
+        power = _num(m.get("POWER"))
+        reflected = _num(m.get("REPOWER"))
         nominal_kw = _num(r.get("nominal_kw"))
-        tm = str(r.get("time") or "")
+        tm = str(m.get("TIME") or "")
         if tm > latest:
             latest = tm
         out.append({
@@ -1209,9 +1216,9 @@ def _query_transmitters(station: str) -> dict:
             "power": power,
             "reflected": reflected,
             "swr": _calc_swr(power, reflected),
-            "swr_raw": _num(r.get("swr_raw")),
-            "voltage": _num(r.get("voltage")),
-            "current": _num(r.get("current")),
+            "swr_raw": _num(m.get("SWR")),
+            "voltage": _num(m.get("VOLTAGE")),
+            "current": _num(m.get("CURRENT")),
             "time": tm,
             "online": bool(tm),
         })
@@ -1613,8 +1620,9 @@ async def ws_xiaozhi(ws: WebSocket, device_id: str = "", pcm: int = 0, diag: int
                       "out=%d, decErr=%d"
                       % (stats["in_frames"], stats["max_gap"] * 1000, stats["gaps"],
                          stats["out_frames"], stats["dec_err"]), flush=True)
-    except Exception:
-        pass
+    except Exception as e:
+        # 上游 135 不可达 / 握手失败时留痕，便于排查（正常客户端断开不会走到这里）
+        print(f"[xiaozhi] upstream error: {e!r}", flush=True)
     finally:
         try:
             await ws.close()

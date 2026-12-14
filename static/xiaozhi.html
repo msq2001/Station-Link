@@ -1058,6 +1058,10 @@ function wsUrl() {
 }
 document.getElementById('deviceIdText').textContent = '设备ID: ' + DEVICE_ID;
 
+// App 内页面从 localhost 加载，音频 worklet 用同源本地文件，避免跨域/混合内容导致加载失败
+const LOCAL_ASSETS = location.hostname === 'localhost' || location.protocol === 'file:';
+const WORKLET_BASE = LOCAL_ASSETS ? '' : (SERVER + '/static/');
+
 // 定时同步台站过滤配置（跟随首页勾选变化），连接时也会同步一次
 setInterval(syncStationFilter, 60 * 1000);
 
@@ -1075,14 +1079,16 @@ setInterval(syncStationFilter, 60 * 1000);
 // 浏览器能力检查（注意：audioWorklet 是实例 getter，不能脱离实例直接访问 prototype 属性，用 in 检测）
 const hasWebCodecs = !!(window.AudioDecoder && window.AudioEncoder && window.AudioData);
 const hasAudioWorklet = !!(window.AudioContext && 'audioWorklet' in window.AudioContext.prototype);
+const hasMediaApi = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 // 旧 WebView 没有 WebCodecs：退回 PCM 模式，由 145 服务端转成 Opus
 const pcmMode = !hasWebCodecs && hasAudioWorklet;
-const canVoice = hasAudioWorklet && (hasWebCodecs || pcmMode);
-const hasMediaApi = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+const canVoice = hasAudioWorklet && hasMediaApi && (hasWebCodecs || pcmMode);
 if (!canVoice) {
-    document.getElementById('codecWarn').style.display = 'block';
-    document.getElementById('codecWarn').textContent =
-        '当前浏览器不支持 AudioWorklet 音频处理，语音功能不可用，请升级浏览器/WebView。';
+    const warn = document.getElementById('codecWarn');
+    warn.style.display = 'block';
+    warn.textContent = !hasAudioWorklet
+        ? '当前浏览器不支持 AudioWorklet 音频处理，语音功能不可用，请升级浏览器/WebView。'
+        : '当前页面无法使用麦克风（非 HTTPS 或被浏览器禁用）；请用 https://192.168.1.145:8443 或 App 打开。';
 }
 
 // ---- WebSocket 管理 ----
@@ -1417,7 +1423,7 @@ async function initAudioPlayback() {
     try {
         // 用默认采样率（48k）播放：Chrome opus 解码输出固定 48k，1:1 透传无重采样损失（音质/音量最佳）
         audioCtx = new AudioContext();
-        await audioCtx.audioWorklet.addModule(SERVER + '/static/voice-player-processor.js?v=20261127p');
+        await audioCtx.audioWorklet.addModule(WORKLET_BASE + 'voice-player-processor.js?v=20261127p');
         playerNode = new AudioWorkletNode(audioCtx, 'player-processor');
         playerNode.port.onmessage = (e) => {
             const d = e.data;
@@ -1683,7 +1689,7 @@ async function initRecording() {
         recCtxRef.addEventListener('statechange', () => {
             console.warn('[REC] AudioContext 状态变化 ->', recCtxRef.state);
         });
-        await recAudioCtx.audioWorklet.addModule(SERVER + '/static/voice-recorder-processor.js?v=20261127');
+        await recAudioCtx.audioWorklet.addModule(WORKLET_BASE + 'voice-recorder-processor.js?v=20261127');
         await recAudioCtx.resume();
         recSource = recAudioCtx.createMediaStreamSource(recStream);
         recorderNode = new AudioWorkletNode(recAudioCtx, 'recorder-processor');
@@ -2001,9 +2007,12 @@ async function startRecording() {
     if (recStarting) return false; // 防重入：初始化未完成时忽略重复点击
     recStarting = true;
     try {
-        if (!await initAudioPlayback()) return false;
+        if (!await initAudioPlayback()) {
+            addMsg('sys', '音频播放初始化失败：请刷新页面或重装最新版 App 后重试');
+            return false;
+        }
         if (!await ensureRecordingReady()) {
-            addMsg('sys', '无法访问麦克风：请点击浏览器地址栏的麦克风权限图标，选择"允许"后重试');
+            addMsg('sys', '无法访问麦克风：请在系统设置中允许「台站互联」的麦克风权限后重试');
             return false;
         }
         // 播放上下文恢复失败不应中断录音（后台过久时 resume 可能被浏览器拒绝）

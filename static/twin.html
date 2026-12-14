@@ -297,9 +297,9 @@ const PARENT_ORIGIN = (() => {
 
 /* ============================================================ 设备定义 */
 
-/* 中波发射机：左列 540/711/1134/1521，右列 612/1323/1251/801；
+/* 中波发射机：左列 540/711/1134/1521，右列 1323/612/1251/801；
    每列 4 组，主机/备机沿通道方向并排，正面朝中间通道 */
-const TX_FREQS = ['540', '711', '1134', '1521', '612', '1323', '1251', '801'];
+const TX_FREQS = ['540', '711', '1134', '1521', '1323', '612', '1251', '801'];
 const TX_BANK_X = { left: -3.44, right: 3.44 };
 const TX_SLOTS = [4.675, 3.575, 1.925, 0.825, -0.825, -1.925, -3.575, -4.675];
 const TX_DEFS = [];
@@ -308,7 +308,7 @@ TX_FREQS.forEach((freq, i) => {
   const group = i % 4;
   const zMain = TX_SLOTS[group * 2];
   const zBackup = TX_SLOTS[group * 2 + 1];
-  const swap = i >= 4;   // 右列 612/1323/1251/801：主机/备机位置对调
+  const swap = i >= 4;   // 右列 1323/612/1251/801：主机/备机位置对调
   TX_DEFS.push(
     { id:`tx-${freq}-m`, name:`${freq} kHz`, kind:'中波发射机 · 主机', role:'主机', freq, type:'rack', x, z:swap?zBackup:zMain, sx:0.88 },
     { id:`tx-${freq}-b`, name:`${freq} kHz`, kind:'中波发射机 · 备机', role:'备机', freq, type:'rack', x, z:swap?zMain:zBackup, sx:0.88 },

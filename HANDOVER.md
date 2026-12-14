@@ -1,7 +1,7 @@
 # 台站互联（station-link）交接文档
 
-> 状态：后端已部署到 PVE 容器 `192.168.1.145`（systemd 托管），含 HTTPS 入口、SQLite 持久化、账号与角色管理；Android APK 已构建，iOS 未构建。
-> 文档生成：2026-11-13 ｜ 最后更新：2026-11-25
+> 状态：后端已部署到 PVE 容器 `192.168.1.145`（systemd 托管），含 HTTPS 入口、SQLite 持久化、账号与角色管理；Android APK 已支持后台保活、系统通知与应用内更新，iOS 未构建。
+> 文档生成：2026-11-13 ｜ 最后更新：2026-12-09
 
 ---
 
@@ -29,7 +29,7 @@
 | 文字聊天 | 按台站分组（广播 / 单台站私聊），WebSocket 实时推送 | FastAPI WebSocket |
 | 实时对讲 | 多人语音，呼叫自动接通，本地提示音播完再接通 | WebRTC 全互联 + 自建信令 |
 | 小智 | 侧栏内嵌语音终端，后台常驻；旧 WebView 服务端转码 | iframe + WS 代理 + Opus/PCM |
-| 环境与电池 | 8 台传感器、稳压柜/UPS、空调、中波/北仑电池、历史曲线与阈值；单页展示，支持台站切换 | 代理 9090 + 5000 |
+| 环境与设备 | 8 台传感器、稳压柜/UPS、空调、中波/北仑电池、发射机功率/驻波/电压/电流、历史曲线与阈值；单页展示，支持台站切换 | 代理 9090 + 5000 + Fszx_HZG 只读 |
 | 仪表巡检 | 外嵌「智能仪表识别监控系统」`http://192.168.11.69:5000/`，显示运行状态/相机/队列 | iframe + CORS 接口 |
 | 告警中心 | 统计、筛选、确认、删除、检测开关、AI 建议 | 145 本地库 + 105 接口 |
 | 配置中心 | 推送 / 日报 / 频率屏蔽 | 代理 105 接口，管理员可写 |
@@ -69,12 +69,14 @@ venv/bin/python app.py
 登录页会按当前地址自动填好服务器地址（`location.origin`）→ 选台站 → 进入系统。
 
 ### 2.3 安装 Android App
+vv
+最新 APK：`versionCode 2026121403 / versionName 1.0.20261214c`（md5 `4d9ab2bb8015758cf252b28367f62c2b`，debug 签名，包名 `com.stationlink.app`）。根目录按日期保留历史包，旧文件 `station-link-debug.apk` 是 11-17 的旧包，不要再用。
 
-最新 APK：`station-link-debug-20261127d.apk`（5,391,850 字节，md5 `d280a700d83cc325be5957c46f22d65d`，debug 签名，包名 `com.stationlink.app`）。根目录旧文件 `station-link-debug.apk` 是 11-17 的旧包，不要再用。
-
-**下载地址**（同网段可直接安装）：`http://192.168.1.145/dl/station-link.apk`（文件在容器 `/var/www/html/dl/`，由 nginx 80 端口提供；更新 APK 后记得重新覆盖此文件）。
+**下载地址**（同网段可直接安装）：`http://192.168.1.145/dl/station-link.apk`（文件在容器 `/var/www/html/dl/`，由 nginx 80 端口提供；更新 APK 后需同步更新同目录的 `station-link.json` 版本清单）。
 
 安装后首次打开：在登录页填写 `服务器IP:8010`（正常填 `192.168.1.145:8010`）→ 点「测试」→ 选台站进入。**手机/平板必须与服务器在同一内网（或路由可达）。**
+
+装好带更新入口的版本后，可在 App 左下角「检查更新」自助升级，无需再手动拷 APK；首次更新需允许「安装未知应用」，系统安装确认框无法绕过。
 
 ### 2.4 iOS（工程已生成，待有 Xcode 的 Mac 编译）
 
@@ -195,7 +197,7 @@ station-link/
 | GET | `/api/alerts/detection` | 105 检测状态 |
 | POST | `/api/alerts/detection/{on|off}` | 105 检测开关（管理员） |
 | GET | `/api/env/devices` / `power` / `ac` / `ac/scripts` | 环境数据；前三个支持 `?station=台站名`（为 712/宁海/象山预留） |
-| GET | `/api/transmitter?station=` | 发射机实时数据：发射功率/反射功率/驻波比/电压/电流（只读 `Fszx_HZG`） |
+| GET | `/api/transmitter?station=` | 发射机实时数据：发射功率/反射功率/驻波比/电压/电流（只读 `Fszx_HZG`）。**注意**：视图 `发射机最新指标` 与 `发射机表` 联查会触发慢计划，2026-12-07 已改为两条查询后在内存合并，勿改回 JOIN |
 | GET | `/api/realtime?station=` | 环境汇总；`?station=` 时按「机房」过滤传感器/电力柜 |
 | GET | `/api/battery?station=` | 电池；`?station=` 时只返回对应电池组，未接入返回 `status=no_data` |
 | POST | `/api/env/ac/control` | 空调控制（管理员） |
@@ -207,7 +209,7 @@ station-link/
 | POST | `/api/battery/{id}/update`、`/api/battery/beilun/{id}/update` | 电池别名（管理员） |
 | GET/POST | `/api/battery/station-ip` | 台站 IP（写需管理员） |
 | GET | `/api/portal/tools` | 工具门户 |
-| GET/POST | `/api/device/stations`、`POST /api/device/stations/sync` | 小智台站过滤 |
+| GET/POST | `/api/device/stations`、`POST /api/device/stations/sync` | 小智台站过滤：登录台站后前端自动写入本站并推送 135；空数组=全部台站（管理员） |
 | POST | `/api/voice/chat`、`GET /api/voice/chat/history`、`/export` | 小智对话历史 |
 
 > 完整参数与返回结构见 `更新文档-2026-11-17.md` 第 10.8 节。
@@ -232,7 +234,9 @@ station-link/
 - 推送历史的房间 = `广播` + 除自己外的台站；**台站身份还会额外推「管理员」房间**（管理员不在 `STATIONS` 里，需单独处理）
 - 房间历史按「双方往来」过滤：只看自己与该房间之间的私聊，不会看到其他台站的私聊
 - 客户端发：`{"type":"msg","to":"广播"|<台站名>,"text":"..."}`（后端截断 2000 字）、`{"type":"read","ids":[消息id...]}`
-- 服务端推：`{"type":"msg","id","from","to","text","time","readBy"}`、`{"type":"sys","text"}`、`{"type":"read","ids":[id...],"by":"已读台站"}`
+- 服务端推：`{"type":"msg","id","from","to","text","time","readBy"}`、`{"type":"sys","text"}`、`{"type":"read","ids":[id...],"by":"已读台站"}`、`{"type":"alert","alerts":[...]}`、`{"type":"pong"}`
+- 客户端心跳：`{"type":"ping"}`，服务端回 `{"type":"pong"}`（原生后台连接复用同一套心跳）
+- 同一台站允许多条连接（`clients: station -> [ws]`）：Android 端页面连接 + 前台服务内的原生连接会同时在线，服务端都能收发，不影响已读与历史
 
 **`/ws/voice?station=<台站名>&name=<昵称>`**
 
@@ -362,7 +366,7 @@ PY
 
 **当前范围**：3D 场景**只开放宁波中波台**。其他台站在主应用「数字孪生」面板显示「3D 场景建设中」占位，不加载 iframe；孪生内部台站 tabs 也只有宁波中波台。
 
-**机房布局**：16 台中波发射机分两列，左列 540 / 711 / 1134 / 1521，右列 612 / 1323 / 1251 / 801；每列 4 组，每组主机在左、备机在右。另有蓄电池组、低压配电柜 ×2（都在最左），共 19 个 3D 设备模型；精密空调、温湿度传感器、天馈系统不再建模，其数据仍在右侧环境/空调卡片中显示。
+**机房布局**：16 台中波发射机分两列，左列 540 / 711 / 1134 / 1521，右列 1323 / 612 / 1251 / 801；每列 4 组，每组主机在左、备机在右。另有蓄电池组、低压配电柜 ×2（都在最左），共 19 个 3D 设备模型；精密空调、温湿度传感器、天馈系统不再建模，其数据仍在右侧环境/空调卡片中显示。
 
 **数据来源（2026-11-27 起接入真实数据，15 秒轮询）**：
 
@@ -407,7 +411,7 @@ PY
 - `#app` 主界面：左侧按组导航 + 顶栏 + 右侧面板
   - 总览 `#p-home`
   - 通讯：文字聊天 `#p-chat`、实时对讲 `#p-voice`、小智 `#p-xz`
-  - 监控：环境与电池 `#p-data`（原「环境监控 + 电池管理」合并为一页，含台站切换）、仪表巡检 `#p-inspect`（外嵌智能仪表识别系统）、3D看板 `#p-twin`、工具门户 `#p-portal`
+  - 监控：环境与设备 `#p-data`（原「环境监控 + 电池管理」合并为一页，含台站切换、发射机实时数据）、仪表巡检 `#p-inspect`（外嵌智能仪表识别系统）、3D看板 `#p-twin`、工具门户 `#p-portal`
   - 告警：告警中心 `#p-alerts`
   - 管理：配置中心 `#p-cfg`、聊天记录 `#p-logs`、账号管理 `#adminModal`
 - 顶栏 `#topbar`：当前页面、台站在线数、今日告警数、时钟、连接状态
@@ -416,6 +420,7 @@ PY
 - `#xzFrame` 浮窗内嵌页；登录 1.2 秒后自动打开并连接；最小化保留连接，关闭则卸载 iframe 并停止播报
 - `#xzFab` 浮窗关闭/最小化后的入口，显示连接状态点
 - `#toast` 全局提示
+- `#offlineBanner` 顶部离线大提醒：连接断开时显示红色横幅 + 「重新连接」按钮
 
 人工播报卡片在「环境监控」实时页底部，显示最近人工播报记录，与小智原生故障播报区分。
 
@@ -453,18 +458,20 @@ localStorage["sl_server"]   // 使用者填写的地址，优先级最高
 |---|---|---|
 | 未读红点 + 数字角标 | `unread{}` 计数 + `.badge` | 会话列表里**每个台站**独立显示；切到该会话、窗口重新聚焦、或切回聊天面板即清零 |
 | 屏幕中央气泡 | `#unreadTip` | 有未读时固定在屏幕正中，呼吸式闪烁「你有 N 条未读消息」；**点一下直接跳到第一个未读会话并清零** |
-| 提示音 | Web Audio 合成（880/1180Hz 两声短音） | 无音频文件依赖，不会 404；受浏览器自动播放策略限制，需先有一次点击（登录时已初始化） |
-| 桌面通知 | `Notification` API | 仅在页面在后台/失焦时弹出；需 HTTPS（8443）或 App 环境 |
+| 提示音 | Web Audio 合成（1046/1318/1568Hz 三连音） | 无音频文件依赖，不会 404；受浏览器自动播放策略限制，需先有一次点击（登录时已初始化） |
+| 桌面通知 | App：页面 `StationLinkNotifyPlugin` + 原生后台连接 `StationLinkChatClient`；浏览器：`Notification` API | App 前台可见时不弹（页面内提示）；切后台/锁屏/划掉后由原生连接发通知；两边使用同一 `(tag,id)`，不会重复；需系统通知权限 |
 | 标题闪烁 | `document.title` 交替 | 后台时在「● 新消息」与「(N) 新消息 · 台站互联」之间切换 |
 | 震动 | `navigator.vibrate([60,50,60])` | 仅私聊触发；桌面浏览器不支持则静默跳过 |
 
-- **来电提醒**：收到 `call` 信令时循环播放双音铃声（540/700Hz，每 1.6 秒一轮）+ 震动 + 后台桌面通知「来电：邀请你语音通话」；接听 / 拒接 / 挂断 / 对方离线时立即停止（`ringStart()` / `ringStop()`）
-- 主叫侧有回铃音：`ringbackStart()` 每 3 秒播一声 450Hz 短音（约 0.8 秒），收到 `accept` / `reject` / `hangup` / 连接失败时立即停止
+- **来电提醒**：被叫收到 `incoming` 信令时先提示音 + 播放本站呼叫提示音（2.2–6 秒），随后自动接通并开麦；App 在后台/失焦时会额外发「XX 来电」系统通知
+- **离线与自动重连**：聊天 WebSocket 断开时，页面顶部弹出红色「已离线」横幅并自动按 3–30 秒退避重连；每 20 秒心跳、90 秒无下行判定假死；网络恢复或回到前台会立即重连，连上后横幅自动隐藏，也可手动点「重新连接」
 - 总开关在侧栏「**提醒：开 / 提醒：关**」（`#btnNotice`），状态存 `localStorage["sl_notice"]`，默认开
 - 未读归属：广播消息只计入「广播」会话，私聊计入对方台站会话；渲染时按 `msgsOf(r)` 过滤，避免服务端历史把广播混进台站会话
 - 判定「正在看」= 页面可见 + 窗口有焦点 + 当前会话匹配 + 聊天面板处于激活状态；不满足才计数提醒
 - 手机端（≤720px）侧栏底部改成图标按钮，提醒开关是 🔔 图标，仍然可用
-- **后台/锁屏推送未实现**：需要厂商推送通道（鸿蒙得接华为 Push Kit 或做原生 `.hap`），当前只在页面打开时提醒
+- **后台能力**：App 端前台服务保活 + 原生 `/ws/chat` 连接，切后台/锁屏/**从最近任务划掉**后仍可收私聊与告警的系统通知（见 6.1）；语音对讲与小智仍要求 App 在前台；网页端受浏览器限制，页面关闭后不再提醒
+- **提醒开关与原生联动**：`#btnNotice` 切换时通过 `setChatSession({notice})` 同步给原生，关掉后后台也不弹
+- **小智台站过滤**：登录台站后自动把过滤设为本站并推给 135（管理员为全部）；小智浮窗 ⚙ 可临时手动调整，重新登录按登录台站重置
 
 ### 5.5 嵌入式组件（widget.js）
 
@@ -488,8 +495,14 @@ localStorage["sl_server"]   // 使用者填写的地址，优先级最高
 - `android/`：原生工程，`applicationId` 同上
 - 已做的原生配置：
   - `AndroidManifest.xml`：`android:usesCleartextTraffic="true"`（允许明文 HTTP 访问内网）
-  - 权限：`INTERNET`、`RECORD_AUDIO`、`MODIFY_AUDIO_SETTINGS`
+  - 权限：`INTERNET`、`RECORD_AUDIO`、`MODIFY_AUDIO_SETTINGS`、`WAKE_LOCK`、`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MICROPHONE`、`POST_NOTIFICATIONS`、`REQUEST_INSTALL_PACKAGES`
   - `server.androidScheme = "http"`，使 WebView 页面源为 `http://localhost`，属于安全上下文，`getUserMedia` 可用
+  - 前台服务 `StationLinkForegroundService`：`foregroundServiceType="mediaPlayback|microphone"`、`stopWithTask="false"`、`START_STICKY`，常驻通知「台站互联运行中」；始终以 mediaPlayback 类型启动（不依赖麦克风权限），麦克风已授权时叠加 microphone 类型；持有 Partial WakeLock + Wi-Fi Lock，降低锁屏后断网/被冻结；首次启动会申请忽略电池优化
+  - 原生后台聊天 `StationLinkChatClient`（由 `BackgroundChat` 单例托管）：服务内维持 `/ws/chat`，划掉 App 后仍收私聊/告警并升系统通知；Activity 存活时由页面提醒，不重复
+  - 原生插件 `StationLinkNotifyPlugin`：聊天消息 / 新告警 / 来电的原生通知（渠道「消息提醒」，高优先级静默，点击回 App），并提供 `setChatSession` / `clearChatSession` 同步后台会话
+  - 原生插件 `StationLinkUpdaterPlugin`：读取当前版本、原生拉取版本清单（规避 `/dl` 跨域）、下载 APK、md5 校验、拉起系统安装器
+  - 两个插件都在 `MainActivity.onCreate()` 中、`super.onCreate` 之前 `registerPlugin`
+  - `versionCode/versionName` 使用日期序号（如 `2026120704` / `1.0.20261207d`），每次发版必须递增
 - `android/local.properties` 已写入本机 SDK 路径（该文件不应提交）
 
 ### 6.2 本机构建环境（已装好，免 sudo）
@@ -520,9 +533,26 @@ cd android
 
 产物：`client/android/app/build/outputs/apk/debug/app-debug.apk`
 
-当前下载包：`http://192.168.1.145/dl/station-link.apk`（2026-11-20 构建，含数字孪生入口）。孪生页面由 145 远程加载，只改 `twin.html` 不需要重打 APK；改 `index.html` 仍需 `npx cap sync android` + 重新打包。
+当前下载包：`http://192.168.1.145/dl/station-link.apk`（`1.0.20261214c`）。孪生页面由 145 远程加载，只改 `twin.html` 不需要重打 APK；改 `index.html` 仍需 `npx cap sync android` + 重新打包。
 
 发布正式包还需要：生成签名密钥 → 配置 `signingConfigs` → `./gradlew assembleRelease`。当前只有 debug 包，可用于内测安装。
+
+#### 6.3.1 应用内更新与发版流程（2026-12-07 新增）
+
+- 客户端：`StationLinkUpdaterPlugin` 对比“当前 versionCode”和服务器清单；有新版本时下载 APK → md5 校验 → 拉起系统安装器。
+- 版本清单：`http://192.168.1.145/dl/station-link.json`
+  ```json
+  {"versionCode":2026121403,"versionName":"1.0.20261214c","url":"station-link.apk","md5":"…","notes":"…"}
+  ```
+- 限制：Android 不允许第三方 App 静默安装，最后需用户在系统弹窗点一次「安装」；Android 8+ 首次还需允许「安装未知应用」。
+- 版本清单由原生插件拉取（`/dl` 没有 CORS 头，WebView 直接 fetch 会被拦截）。
+- 每次发版固定步骤：
+  1. 修改 `client/android/app/build.gradle` 的 `versionCode`（日期+序号，必须递增）/ `versionName`
+  2. `cd client && npx cap sync android`
+  3. `cd android && ./gradlew assembleDebug`
+  4. 备份并覆盖 `/var/www/html/dl/station-link.apk`
+  5. 用新 APK 的 md5 更新 `/var/www/html/dl/station-link.json`（版本号、md5、notes）
+  6. 若改了 `static/index.html`，同步覆盖 `/opt/station-link/static/index.html`（静态文件，无需重启服务）
 
 ### 6.4 iOS 现状
 
@@ -717,6 +747,13 @@ printf "options use-vc\nnameserver 223.5.5.5\n" > /etc/resolv.conf
 | 18 | 小智后台播报可能被浏览器自动播放策略拦截 | 首次可能无声 | 点一下页面/小智面板解锁；App 一般不受限 |
 | 19 | 同一浏览器多标签页共用 `xiaozhi_device_id` | 多个小智终端连接可能互抢 | 小智浮窗保持单标签使用，或后续加每标签随机 ID |
 | 20 | 小智浮窗「×」会卸载 iframe | 关闭后不再接收/播报；最小化不受影响 | 需要后台播报时用「–」最小化 |
+| 21 | 应用内更新依赖手工同步 `station-link.json` 与 APK | 清单漏更新会误报“已是最新”或下载后校验失败 | 按 6.3.1 步骤发版；后续可加脚本自动生成清单 |
+| 22 | 系统安装无法静默 | 每次更新需在系统弹窗点「安装」；Android 8+ 还需允许「安装未知应用」 | Android 平台限制；设备管理员/定制 ROM 才能静默 |
+| 23 | 小智台站过滤依赖 135 的 `device_station` 配置 | 135 不可达时过滤同步失败（登录、聊天不受影响） | 检查 `192.168.1.135:8002` 与 `/api/device/stations` 返回 |
+| 24 | 对讲被同台站新设备顶替时，旧设备无提示 | 旧设备表现为“对讲无声”，聊天连接仍在 | 可在 `/ws/voice` 加 `replaced` 通知，前端弹大提醒 |
+| 25 | 后台通知依赖系统通知权限 | 权限未开启时只有提示音，通知栏无内容 | 首次启动允许通知；被拒后到系统设置手动打开 |
+| 26 | 划掉 App 后的通知由原生连接发出，依赖前台服务不被系统清理 | 部分国产 ROM 划掉后仍可能清服务或限制后台通知，表现为“服务在但通知不弹” | 允许「自启动 / 后台运行 / 不做电池优化」；仍失败时按 9 节 logcat 步骤抓日志 |
+| 27 | App 内页面与原生后台连接同时在线 | 服务端同台站两条 WebSocket，日志里会出现重复连接 | 预期行为，协议已支持多连接；排查“谁在线”时不要误判为重复登录 |
 
 ---
 
@@ -736,6 +773,12 @@ printf "options use-vc\nnameserver 223.5.5.5\n" > /etc/resolv.conf
 | 管理页 401 / 登录后刷新又要求登录 | token 只存内存且 12 小时过期，服务重启后需重新登录 |
 | 看不到「管理」按钮 | 当前账号角色不含 `admin`；窄屏时是侧栏底部的 👤 图标 |
 | 管理员看不到台站回复 | 确认台站端在「管理员」会话里发；消息推送按台站名匹配（区分「管理员」与「管理员登录」等字样） |
+| 发射机数据全为「不可达」/接口 502 | 1. `curl 'http://192.168.1.145:8010/api/transmitter?station=宁波中波台'` 看错误 2. 若为 `2013 Lost connection ... timed out`，说明视图联查又走慢计划 3. 检查 124:3309 与 `Fszx.Qz_Transmitter_log` 是否积压慢查询 |
+| App 后台收不到系统通知 | 1. 系统设置里「台站互联」通知是否允许 2. 通知栏是否有常驻「台站互联运行中」 3. 通知渠道「消息提醒」是否开启 4. 是否为带原生通知插件的版本 |
+| 划掉 App 后收不到通知 | 1. 服务端 `ss -tn state established '( sport = :8010 )'` 看设备是否仍有 1 条连接（有=原生连接在线，WS 正常） 2. `adb shell dumpsys activity services com.stationlink.app` 看前台服务是否存活 3. `adb shell dumpsys notification --noredact \| grep -i station` 看通知是否被系统拦截 4. 厂商 ROM 里允许「自启动 / 后台运行 / 不做电池优化」 |
+| 检查更新失败 | 1. `http://<服务器IP>/dl/station-link.json` 是否可访问且 md5 与 APK 一致 2. App 是否允许「安装未知应用」 3. 当前 App 是否已包含更新插件（旧包无该入口） |
+| 小智仍播其他台站报警 | 1. 确认登录身份是台站（非管理员） 2. `GET /api/device/stations?device_id=<本机ID>` 是否为本台站 3. 135 `device_station` 是否同步成功 |
+| 小智连接在线但不回话 | 1. 是否 HTTPS（8443）或 App；HTTP 页面浏览器禁用麦克风 2. 小智面板「测试麦克风」看电平 3. 145 日志 grep `xiaozhi` / `upstream error` 4. 135:8000、8002 是否可达 |
 
 ---
 
@@ -754,17 +797,112 @@ printf "options use-vc\nnameserver 223.5.5.5\n" > /etc/resolv.conf
 - [x] 同一台站支持多端同时在线（pad + 网页登录同台站，双方都能看到自己发的消息）
 - [x] 聊天记录、通话记录已持久化到 SQLite（重启不丢，提供 `/api/history`、`/api/calls` 查询）
 - [x] 账号与角色：内置 管理员/值班员 角色与 `admin` 账号，管理员可在「管理」面板增删用户并修改密码（角色仅内置，不支持新建）；管理员可与任意台站聊天、通话
+- [x] Android 后台保活与系统通知：前台服务 + 通知权限，后台聊天/告警/来电均能弹通知（已实测）
+- [x] 应用内更新：版本清单 + 原生下载安装，App 左下角「检查更新」（已上线）
+- [x] 发射机接口 502 已修复：拆分视图联查，四个台站均 0.06–0.17s 返回
+- [x] 小智报警过滤跟随登录台站（台站=本站，管理员=全部）
+- [x] 断线大提醒：顶部红色「已离线」横幅 + 一键重新连接
+- [ ] 应用内更新的完整“下载→安装”链路未在真机实测（需下一版或临时提高清单 versionCode）
+- [ ] 划掉 App 后的原生通知未真机复测：`1.0.20261214c` 已实现原生 `/ws/chat` + `appVisible` 判定，待平板验证（见第 12 节第 9 条）
+- [ ] 小智按台站过滤的播报效果未实机验证
+- [ ] 测试告警未清理：ID 1072291 / 1073004 / 1073200（宁波中波台）
 - [ ] Android 真机安装与麦克风授权未验证（现场平板是鸿蒙 6.1，装不了 APK，见 6.5）
 - [ ] iOS 工程已生成（`client/ios`，SPM），本机无 Xcode 未编译、未签名（见 2.4）
 - [ ] HarmonyOS 工程已生成（`client/harmony`，ArkTS + ArkWeb），本机无 DevEco Studio 未编译（见 2.5）
 - [ ] 正式签名包未产出
 - [ ] 本机（Mac）上的开发实例仍在运行，与 145 是两套独立服务，需要时手动停
 
-**接手后建议第一步**：现场平板是鸿蒙 6.1（装不了 APK），先用浏览器打开 `https://192.168.1.145:8443/` 跑通 选台站 → 广播消息 → 麦克风授权 → 1 对 1 语音；再用 `admin` 登录验证管理面板。若换 Android 设备，则装 `station-link-debug.apk` 并把地址填成 `192.168.1.145:8010`。
+**接手后建议第一步**：现场平板是鸿蒙 6.1（装不了 APK），先用浏览器打开 `https://192.168.1.145:8443/` 跑通 选台站 → 广播消息 → 麦克风授权 → 1 对 1 语音；再用 `admin` 登录验证管理面板。若换 Android 设备，则从 `http://192.168.1.145/dl/station-link.apk` 安装当前版本（`1.0.20261214c`），并把服务器地址填成 `192.168.1.145:8010`。
 
 ---
 
 ## 11. 更新记录
+
+### 2026-12-14
+
+- 后台掉线修复：`MainActivity.onBackPressed()` 改为 `moveTaskToBack(true)`，按返回键只切到后台，不再 finish Activity；此前返回键会销毁 WebView，导致「一退出就离线」、保活服务也随任务结束
+- APK `2026121401 / 1.0.20261214`，md5 `cca3712454e9ef32010ad4755db16413`，备份 `station-link.apk.bak-20261209b`；版本清单备份 `station-link.json.bak-20261209c`
+- 原生后台连接（方案 A）：新增 `StationLinkChatClient` / `BackgroundChat` / `AppState`，在前台服务内用 `org.java-websocket:Java-WebSocket:1.5.7` 维持 `/ws/chat`（断线退避 3s×1.5 ≤30s、20s 心跳、90s 无下行强制重连），划掉 App 后仍能收私聊与告警通知
+- 服务策略：`START_STICKY` + `stopWithTask="false"`，划掉任务不再 `stopSelf()`；`onDestroy` 才停止原生连接
+- 通知去重：`AppState.activityAlive` 为 true（Activity 存活，含切后台）时由页面提醒，Activity 销毁后由原生提醒，复用 `station_link_message` 通道
+- 页面：登录成功后调 `StationLinkNotify.setChatSession({server,station,name})`，退出登录/切换服务器时调 `clearChatSession()`，避免残留旧账号提醒；`static/index.html` md5 `9c9d98de01361585369c39d12950f70d`（仅原生分支生效，网页端行为不变，故未推送服务器静态目录）
+- APK `2026121402 / 1.0.20261214b`，md5 `201bd910a54716e1b4b906456ffaffed`，备份 `station-link.apk.bak-20261214`；版本清单备份 `station-link.json.bak-20261214`
+- 划掉后仍收不到通知的修复（`20261214c`）：`AppState` 由 `activityAlive`（`onCreate`/`onDestroy`）改为 `appVisible`（`onResume`/`onPause`），划掉任务或进程被杀时都能正确判定为不可见，由原生发通知
+- 去重改法：原生通知与页面通知使用相同 `(tag, id)`（`msg-<发送者>` / `alert-<告警id>` + id `2001`），后台两条路径同时触发时互相覆盖，只留一条
+- 原生尊重「提醒」开关：`setChatSession` 增加 `notice`，切换按钮时同步；关闭后后台也不再弹
+- APK `2026121403 / 1.0.20261214c`，md5 `4d9ab2bb8015758cf252b28367f62c2b`，备份 `station-link.apk.bak-20261214c`；版本清单备份 `station-link.json.bak-20261214c`
+- 已知限制：部分国产 ROM 划掉后仍会清服务/限制联网，需手动允许「自启动 / 后台运行 / 不做电池优化」；原生与 WebView 同时在线属预期（服务端按台站支持多连接）
+
+### 2026-12-09
+
+- 小智端到端体检：135:8000 / 8002 可达；hello 握手 0.27s；用真实中文语音跑通 ASR → LLM → TTS（识别正确，返回约 5.8 秒音频，decErr=0）
+- 日志中 372 次小智会话 `in=0 frames` 都是“打开面板未说话”或 HTTP 页面下浏览器禁用麦克风，不是服务端故障；网页语音请用 `https://192.168.1.145:8443` 或 App
+- 健壮性：`ws_xiaozhi` 上游异常不再静默吞掉，改为打印 `[xiaozhi] upstream error: ...`；`ws_voice` 内直接 `ws.send_json` 改为 `_vsend` 保护，服务重启/客户端瞬断时不再抛 ASGI 异常
+- 后端 `app.py` md5 `009acbf8…`；备份 `app.py.bak-20261209-xzlog`
+- 本次无前端/APK 变更，当前 APK 仍为 `1.0.20261208c`
+- 3D 看板右列 612 与 1323 柜位对调（右列顺序改为 1323 / 612 / 1251 / 801），主机/备机位置对调逻辑不变；`twin.html` md5 `e0ed11b3…`，备份 `twin.html.bak-20261209-swap`；静态文件刷新看板即生效，App 不需重装
+- App 内小智无法对话排查与修复：平板终端能连上 135（`VW:36:8F…-TE0EC1F` 12:46 上线），但 145 代理统计始终 `in=0 frames`，说明网络/服务正常，问题在本地音频初始化；根因是 App 页面源为 `http://localhost`，音频 worklet 却从 `http://192.168.1.145:8010/static/` 跨源加载，加载失败被静默吞掉。改为 App 内直接用同源本地 worklet（`voice-player/recorder-processor.js`），并在音频播放/麦克风初始化失败时在聊天区明确提示
+- `xiaozhi.html` md5 `7a1f84bc…`，备份 `xiaozhi.html.bak-20261209-xzfix`；APK `2026120901 / 1.0.20261209`，md5 `9d09f64bf352537721e5e4bd6dbb9582`，备份 `station-link.apk.bak-20261209-pre`；平板需更新 App 后生效
+- 后台常驻增强：保活服务改为 `mediaPlayback|microphone` 双类型并**始终启动**（不再依赖麦克风权限）；新增 Wi-Fi Lock 防锁屏后 Wi-Fi 休眠断网；首次启动申请忽略电池优化；配合既有心跳/自动重连，降低锁屏后掉线、收不到通知、小智后台失效
+- APK `2026120902 / 1.0.20261209b`，md5 `42de0538ac1c0610ffb229a09b7bb6a2`，备份 `station-link.apk.bak-20261209-xzfix`；平板升级后需允许「忽略电池优化」，并按需开启厂商的「自启动 / 后台运行」开关
+
+### 2026-12-08
+
+- 仪表巡检仅对「宁波中波台」开放：其他台站登录后隐藏侧栏入口；若直接命中面板则显示「仪表巡检未开放 / 目前仅宁波中波台接入仪表识别设备」，并卸载 iframe。判定逻辑与 3D 看板一致（`me === "宁波中波台"`）
+- 页面 `static/index.html`：md5 `d57f544d…`；备份 `index.html.bak-20261208-inspect`
+- APK：`versionCode 2026120801 / versionName 1.0.20261208`，md5 `30b59f5e6e632d0aca5dc1c4391768eb`；备份 `station-link.apk.bak-20261207i`
+- 版本清单：`versionCode 2026120801`，md5 与 APK 一致；备份 `station-link.json.bak-20261207d`
+- 管理员权限调整：管理员（`me === "管理员"`）可查看仪表巡检与 3D 看板，台站用户仍仅限本站相关内容（电池原本已对管理员开放）
+- 页面 md5 `34d6c4c5…`；APK `2026120802 / 1.0.20261208b`，md5 `9ac5f1bce753ce14c60292cb8a5977bf`；备份 `index.html.bak-20261208-admin`、`station-link.apk.bak-20261208`、`station-link.json.bak-20261208`
+
+**后台断线自动重连（已上线）**
+- 现象：App 后台挂久后 WebSocket 会掉线，旧逻辑只弹横幅，需要手动点「重新连接」
+- 客户端：每 20 秒发 `{"type":"ping"}`；90 秒无任何下行数据判定假死，主动断开并按 3→30 秒退避自动重连；`online` 事件和回到前台时立即重连
+- 服务端：`/ws/chat` 收到 `ping` 回复 `{"type":"pong"}`（不写库、不广播）
+- 离线横幅文案改为「正在自动重连」；保留手动「重新连接」按钮
+- 页面 `static/index.html` md5 `78b8f685…`；后端 `app.py` md5 `8d451a9b…`
+- APK：`2026120803 / 1.0.20261208c`，md5 `2ead6b9ea68d5b781b45a71eeac5134a`
+- 备份：`index.html.bak-20261208-reconnect`、`app.py.bak-20261208-ping`、`station-link.apk.bak-20261208b`、`station-link.json.bak-20261208b`
+
+### 2026-12-07
+
+**Android 后台保活与系统通知（已上线）**
+- 新增前台服务 `StationLinkForegroundService`：`foregroundServiceType="microphone"`，常驻低优先级通知「台站互联运行中」，持有 Partial WakeLock；切后台/锁屏后 WebView 不再被快速冻结，划掉最近任务即停止
+- Manifest 新增权限：`WAKE_LOCK`、`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MICROPHONE`、`POST_NOTIFICATIONS`、`REQUEST_INSTALL_PACKAGES`
+- 首次启动申请麦克风 + 通知权限（Android 14+ 麦克风前台服务的前置条件；Android 13+ 通知）
+- 新增原生通知插件 `StationLinkNotifyPlugin`：WebView 不支持 Web Notification，聊天消息、新告警、来电改为原生通知（渠道「消息提醒」，高优先级静默，点击回 App）；浏览器仍回退 Web Notification
+- 实测：后台私聊与告警通知能在通知栏弹出（前提是系统通知权限已允许）；提示音正常
+
+**应用内更新（已上线）**
+- 新增 `StationLinkUpdaterPlugin`：读取当前版本、原生拉取版本清单（`/dl` 无 CORS，不能由 WebView 直接 fetch）、下载 APK、md5 校验、拉起系统安装器；未授权时跳「安装未知应用」
+- 页面左下角新增「检查更新」（仅 App 内显示）
+- 版本清单：`http://192.168.1.145/dl/station-link.json`（versionCode / versionName / url / md5 / notes）
+- 发版流程见 6.3.1；首次仍需手动安装带更新入口的包，之后可在 App 内一键更新（系统安装确认无法绕过）
+
+**发射机数据不可达修复（已上线）**
+- 现象：`/api/transmitter` 502，错误 `(2013, 'Lost connection to MySQL server during query (timed out)')`
+- 根因：`发射机最新指标` 是视图，底层 `Fszx.Qz_Transmitter_log` 约 875 万行；与 `发射机表` 联查时 MariaDB 选极慢计划，进程卡在 `Creating sort index`，6 秒客户端读超时
+- 修复：拆成「设备+频率」与「视图全量指标」两条查询，在 Python 按设备 ID 合并；四台站实测 0.06–0.17s，数据正常
+- 清理 192.168.1.124 上 59 条卡死的发射机联表慢查询（仅限该视图相关且已卡住的查询）
+- 备份：`/opt/station-link/app.py.bak-20261207-tx`
+
+**界面与交互**
+- 侧栏「环境与电池」→「环境与设备」；页面标题改为「环境、电池与发射机」；总览快捷入口同步改名
+- 小智报警过滤跟随登录台站：台站身份登录自动写 `["本站"]` 并推给 135；管理员为空数组（全部）。小智浮窗 ⚙ 仍可手动调整，重新登录会按登录台站重置
+- 新增顶部「已离线」大提醒：聊天 WebSocket 断开时弹出红色横幅，含「重新连接」按钮（同时重建聊天与对讲连接），连上后自动消失
+- 注意：若对讲被另一台设备顶替，聊天连接不会断，目前不会触发该横幅（见限制 #24）
+
+**线上状态**
+- 页面 `static/index.html`：md5 `5467d6ad…`；后端 `app.py`：md5 `7148df96…`
+- APK：`versionCode 2026120704 / versionName 1.0.20261207d`，md5 `29aa88059acfb9bed8063de5a9240241`
+- 版本清单：`versionCode 2026120704`，md5 与 APK 一致
+- 备份：`index.html.bak-20261207-offline`、`station-link.apk.bak-20261207h`、`station-link.json.bak-20261207c`
+- 测试告警遗留：ID 1072291 / 1073004 / 1073200（宁波中波台），未删除
+
+**Android 工程变化**
+- 新增 Java：`StationLinkForegroundService.java`、`StationLinkNotifyPlugin.java`、`StationLinkUpdaterPlugin.java`
+- `MainActivity`：在 `super.onCreate` 前注册通知/更新插件；启动时申请权限并拉起前台服务
+- 更新下载的 APK 放 `getCacheDir()`，复用已有 FileProvider（`file_paths.xml` 的 `cache-path`）分享安装
 
 ### 2026-11-27
 
@@ -927,15 +1065,15 @@ printf "options use-vc\nnameserver 223.5.5.5\n" > /etc/resolv.conf
 
 ---
 
-## 12. 明天继续（2026-11-26）
+## 12. 后续待办（2026-12-07 起）
 
-优先级从高到低：
-
-1. **实机验证写入**：用 145 管理员账号分别试一次告警检测开关、删除告警、空调开关/温度/风档、电池阈值；确认页面提示与状态刷新正常。
-2. ~~空调快捷脚本 UI~~（2026-11-26 已完成）
-3. ~~电池别名、安装日期、台站 IP~~（2026-11-26 已完成）
-4. **旧告警清理**：105 `/api/cleanup/old_alerts`，需要 105 管理员密码；按“只在 145 入口操作”的约定接。
-5. **105 侧删除告警**：如需真正删 105 CSV，需要 105 管理员密码和 CSV 行号，单独设计。
-6. **过渡期收敛**：145 验收完成后，再确定是否把 105 配置入口停用。
-7. 观察小智后台播报：多标签页、自动播放拦截、长时间后台后的连接恢复。
-8. 文档继续同步：本文件与 `更新文档-2026-11-17.md` 第 10 节。
+1. **应用内更新真机验证**：下一版发版时走一遍「检查更新 → 下载 → md5 校验 → 系统安装」；或临时把清单 versionCode 提高后测试。
+2. **小智按台站过滤验证**：以宁波中波台身份登录，分别触发宁波和 712台告警，确认只播本站。
+3. **清理测试告警**：ID 1072291 / 1073004 / 1073200（宁波中波台）。
+4. **可选：对讲顶替通知**：`/ws/voice` 检测同台站新连接，向旧连接发 `replaced`，前端弹大提醒。
+5. **旧告警清理**：105 `/api/cleanup/old_alerts`，需要 105 管理员密码；按“只在 145 入口操作”的约定接。
+6. **105 侧删除告警**：如需真正删 105 CSV，需要 105 管理员密码和 CSV 行号，单独设计。
+7. **过渡期收敛**：145 验收完成后，再确定是否把 105 配置入口停用。
+8. iOS / HarmonyOS 仍未编译；正式签名包仍未产出。
+9. **划掉后通知复测（2026-12-14 起，最高优先）**：装 `1.0.20261214c` 后分两步——① App 切桌面（不划掉）发私聊，应只有 1 条通知；② 从最近任务划掉后再发私聊、并 `POST /api/alerts/test` 触发一条测试告警，应由原生连接弹出通知。若仍无通知，按第 9 节「划掉 App 后收不到通知」抓证据，重点看 `AppState.appVisible`（`onResume/onPause`）与通知渠道是否被 ROM 拦截。
+10. **网页端静态文件未同步**：`20261214b/c` 的 `index.html` 改动只影响 App 内的原生分支（`setChatSession` / `notice`），服务器 `/opt/station-link/static` 未推送，网页端行为不变；下次整包部署会一并带上。
