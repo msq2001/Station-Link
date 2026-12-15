@@ -75,15 +75,27 @@ public class MainActivity extends BridgeActivity {
     private void ensurePermissionsAndService() {
         startForegroundService();
 
-        if (hasPermission(Manifest.permission.RECORD_AUDIO) || permissionRequested) {
+        if (permissionRequested) {
             return;
         }
 
         List<String> permissions = new ArrayList<>();
-        permissions.add(Manifest.permission.RECORD_AUDIO);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                && !hasPermission(Manifest.permission.POST_NOTIFICATIONS)) {
+        if (!hasPermission(Manifest.permission.RECORD_AUDIO)) {
+            permissions.add(Manifest.permission.RECORD_AUDIO);
+        }
+        SharedPreferences prefs = getSharedPreferences("sl_prefs", MODE_PRIVATE);
+        boolean askNotif = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && !hasPermission(Manifest.permission.POST_NOTIFICATIONS)
+                && !prefs.getBoolean("notif_asked", false);
+        if (askNotif) {
             permissions.add(Manifest.permission.POST_NOTIFICATIONS);
+        }
+        if (permissions.isEmpty()) {
+            return;
+        }
+        if (askNotif) {
+            // 通知权限只主动申请一次，避免每次启动都弹窗
+            prefs.edit().putBoolean("notif_asked", true).apply();
         }
 
         permissionRequested = true;

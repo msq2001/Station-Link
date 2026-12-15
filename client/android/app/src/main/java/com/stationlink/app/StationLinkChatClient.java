@@ -115,8 +115,12 @@ final class StationLinkChatClient {
         scheduleHeartbeat();
     }
 
-    synchronized void clearSession() {
+    static void clearPrefs(Context context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply();
+    }
+
+    synchronized void clearSession() {
+        clearPrefs(context);
         stop();
     }
 

@@ -581,8 +581,11 @@ class ChatManager:
         await announce(to, f"{frm}新消息")
 
     async def join(self, ws: WebSocket, station: str):
-        self.clients.setdefault(station, []).append(ws)
-        await self.system(f"{station} 上线", exclude=station)
+        lst = self.clients.setdefault(station, [])
+        first = not lst
+        lst.append(ws)
+        if first:
+            await self.system(f"{station} 上线", exclude=station)
         await ws.send_json({"type": "stations", "stations": STATIONS, "self": station})
         rooms = ["广播", *[s for s in STATIONS if s != station]]
         if station != ADMIN_ID:
@@ -659,13 +662,15 @@ async def ws_chat(ws: WebSocket, station: str, name: str = ""):
     try:
         while True:
             data = await ws.receive_json()
-            chat.mark_active(station)   # 任何收发动作都算"正在使用聊天"
-            if data.get("type") == "msg" and data.get("text"):
-                await chat.relay(station, data.get("to") or "广播", str(data["text"])[:2000])
-            elif data.get("type") == "ping":
-                # 客户端心跳：用于快速发现假死连接
+            mtype = data.get("type")
+            if mtype == "ping":
+                # 心跳只回 pong，不算聊天操作；否则会一直刷新 last_active，小智新消息播报永远被跳过
                 await ws.send_json({"type": "pong"})
-            elif data.get("type") == "read":
+                continue
+            chat.mark_active(station)   # 发消息/标已读才算“正在使用聊天”
+            if mtype == "msg" and data.get("text"):
+                await chat.relay(station, data.get("to") or "广播", str(data["text"])[:2000])
+            elif mtype == "read":
                 ids = []
                 for x in (data.get("ids") or [])[:200]:
                     try:
@@ -675,6 +680,10 @@ async def ws_chat(ws: WebSocket, station: str, name: str = ""):
                 if ids:
                     await chat.read(station, ids)
     except WebSocketDisconnect:
+        pass
+    except Exception as e:
+        print(f"[chat] ws error ({station}): {e}", flush=True)
+    finally:
         if chat.remove(station, ws):
             await chat.system(f"{station} 离线")
 

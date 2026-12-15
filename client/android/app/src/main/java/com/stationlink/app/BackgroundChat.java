@@ -29,6 +29,8 @@ final class BackgroundChat {
     }
 
     static synchronized void clear(Context context) {
+        // 即使客户端还没创建也要清掉持久化会话，避免下次启动服务用旧账号重连
+        StationLinkChatClient.clearPrefs(context);
         if (client != null) {
             client.clearSession();
         }

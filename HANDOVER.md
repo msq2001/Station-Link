@@ -70,7 +70,7 @@ venv/bin/python app.py
 
 ### 2.3 安装 Android App
 vv
-最新 APK：`versionCode 2026121403 / versionName 1.0.20261214c`（md5 `4d9ab2bb8015758cf252b28367f62c2b`，debug 签名，包名 `com.stationlink.app`）。根目录按日期保留历史包，旧文件 `station-link-debug.apk` 是 11-17 的旧包，不要再用。
+最新 APK：`versionCode 2026121404 / versionName 1.0.20261214d`（md5 `29cf912b252a6844213373b7f16a455e`，debug 签名，包名 `com.stationlink.app`）。根目录按日期保留历史包，旧文件 `station-link-debug.apk` 是 11-17 的旧包，不要再用。
 
 **下载地址**（同网段可直接安装）：`http://192.168.1.145/dl/station-link.apk`（文件在容器 `/var/www/html/dl/`，由 nginx 80 端口提供；更新 APK 后需同步更新同目录的 `station-link.json` 版本清单）。
 
@@ -533,7 +533,7 @@ cd android
 
 产物：`client/android/app/build/outputs/apk/debug/app-debug.apk`
 
-当前下载包：`http://192.168.1.145/dl/station-link.apk`（`1.0.20261214c`）。孪生页面由 145 远程加载，只改 `twin.html` 不需要重打 APK；改 `index.html` 仍需 `npx cap sync android` + 重新打包。
+当前下载包：`http://192.168.1.145/dl/station-link.apk`（`1.0.20261214d`）。孪生页面由 145 远程加载，只改 `twin.html` 不需要重打 APK；改 `index.html` 仍需 `npx cap sync android` + 重新打包。
 
 发布正式包还需要：生成签名密钥 → 配置 `signingConfigs` → `./gradlew assembleRelease`。当前只有 debug 包，可用于内测安装。
 
@@ -542,7 +542,7 @@ cd android
 - 客户端：`StationLinkUpdaterPlugin` 对比“当前 versionCode”和服务器清单；有新版本时下载 APK → md5 校验 → 拉起系统安装器。
 - 版本清单：`http://192.168.1.145/dl/station-link.json`
   ```json
-  {"versionCode":2026121403,"versionName":"1.0.20261214c","url":"station-link.apk","md5":"…","notes":"…"}
+  {"versionCode":2026121404,"versionName":"1.0.20261214d","url":"station-link.apk","md5":"…","notes":"…"}
   ```
 - 限制：Android 不允许第三方 App 静默安装，最后需用户在系统弹窗点一次「安装」；Android 8+ 首次还需允许「安装未知应用」。
 - 版本清单由原生插件拉取（`/dl` 没有 CORS 头，WebView 直接 fetch 会被拦截）。
@@ -803,7 +803,7 @@ printf "options use-vc\nnameserver 223.5.5.5\n" > /etc/resolv.conf
 - [x] 小智报警过滤跟随登录台站（台站=本站，管理员=全部）
 - [x] 断线大提醒：顶部红色「已离线」横幅 + 一键重新连接
 - [ ] 应用内更新的完整“下载→安装”链路未在真机实测（需下一版或临时提高清单 versionCode）
-- [ ] 划掉 App 后的原生通知未真机复测：`1.0.20261214c` 已实现原生 `/ws/chat` + `appVisible` 判定，待平板验证（见第 12 节第 9 条）
+- [ ] 划掉 App 后的原生通知未真机复测：`1.0.20261214d` 已实现原生 `/ws/chat` + `appVisible` 判定，待平板验证（见第 12 节第 9 条）
 - [ ] 小智按台站过滤的播报效果未实机验证
 - [ ] 测试告警未清理：ID 1072291 / 1073004 / 1073200（宁波中波台）
 - [ ] Android 真机安装与麦克风授权未验证（现场平板是鸿蒙 6.1，装不了 APK，见 6.5）
@@ -812,11 +812,24 @@ printf "options use-vc\nnameserver 223.5.5.5\n" > /etc/resolv.conf
 - [ ] 正式签名包未产出
 - [ ] 本机（Mac）上的开发实例仍在运行，与 145 是两套独立服务，需要时手动停
 
-**接手后建议第一步**：现场平板是鸿蒙 6.1（装不了 APK），先用浏览器打开 `https://192.168.1.145:8443/` 跑通 选台站 → 广播消息 → 麦克风授权 → 1 对 1 语音；再用 `admin` 登录验证管理面板。若换 Android 设备，则从 `http://192.168.1.145/dl/station-link.apk` 安装当前版本（`1.0.20261214c`），并把服务器地址填成 `192.168.1.145:8010`。
+**接手后建议第一步**：现场平板是鸿蒙 6.1（装不了 APK），先用浏览器打开 `https://192.168.1.145:8443/` 跑通 选台站 → 广播消息 → 麦克风授权 → 1 对 1 语音；再用 `admin` 登录验证管理面板。若换 Android 设备，则从 `http://192.168.1.145/dl/station-link.apk` 安装当前版本（`1.0.20261214d`），并把服务器地址填成 `192.168.1.145:8010`。
 
 ---
 
 ## 11. 更新记录
+
+### 2026-12-15
+
+- 体检修复（服务端 `app.py`）：
+  - 心跳 `ping` 不再调用 `chat.mark_active()`，只回 `pong` 后 `continue`；此前页面/原生每 20 秒心跳会把收件方 `last_active` 顶满，导致 `announce_later` 的“30 秒内正在聊天”恒为真，小智「XX 新消息」播报永远被跳过
+  - `ChatManager.join()` 仅在该台站首个连接时广播「XX 上线」，同台站第二条连接（页面 + 原生）不再重复提示；与 `remove()` 的“最后一个连接断开才广播离线”对称
+  - `ws_chat` 改为捕获所有异常并在 `finally` 里 `chat.remove()` / 广播离线，非法帧不再造成连接泄漏、台站永久“在线”
+- 体检修复（Android / 页面）：
+  - 退出登录改为 `await clearChatSession()` 后再 `location.reload()`，避免桥接调用被 WebView 重载打断导致原生仍用旧账号连接
+  - `BackgroundChat.clear()` 在 `client == null` 时也会清除 `sl_native_chat` 偏好
+  - 通知权限只主动申请一次（`sl_prefs` 的 `notif_asked`），被拒后不再每次启动弹窗；麦克风权限仍按需申请
+- 后端 `app.py` md5 `a72ca6fd451cf4eacadea1cf802d1983`，备份 `app.py.bak-20261215-bugfix`；已用脚本回归 `/ws/chat`：第二连接不再广播上线、`ping`→`pong`、私聊双连接均收到、最后一个连接断开才广播离线
+- APK `2026121404 / 1.0.20261214d`，md5 `29cf912b252a6844213373b7f16a455e`，备份 `station-link.apk.bak-20261215`；版本清单备份 `station-link.json.bak-20261215`
 
 ### 2026-12-14
 
@@ -1075,5 +1088,5 @@ printf "options use-vc\nnameserver 223.5.5.5\n" > /etc/resolv.conf
 6. **105 侧删除告警**：如需真正删 105 CSV，需要 105 管理员密码和 CSV 行号，单独设计。
 7. **过渡期收敛**：145 验收完成后，再确定是否把 105 配置入口停用。
 8. iOS / HarmonyOS 仍未编译；正式签名包仍未产出。
-9. **划掉后通知复测（2026-12-14 起，最高优先）**：装 `1.0.20261214c` 后分两步——① App 切桌面（不划掉）发私聊，应只有 1 条通知；② 从最近任务划掉后再发私聊、并 `POST /api/alerts/test` 触发一条测试告警，应由原生连接弹出通知。若仍无通知，按第 9 节「划掉 App 后收不到通知」抓证据，重点看 `AppState.appVisible`（`onResume/onPause`）与通知渠道是否被 ROM 拦截。
+9. **划掉后通知复测（2026-12-14 起，最高优先）**：装 `1.0.20261214d` 后分两步——① App 切桌面（不划掉）发私聊，应只有 1 条通知；② 从最近任务划掉后再发私聊、并 `POST /api/alerts/test` 触发一条测试告警，应由原生连接弹出通知。若仍无通知，按第 9 节「划掉 App 后收不到通知」抓证据，重点看 `AppState.appVisible`（`onResume/onPause`）与通知渠道是否被 ROM 拦截。
 10. **网页端静态文件未同步**：`20261214b/c` 的 `index.html` 改动只影响 App 内的原生分支（`setChatSession` / `notice`），服务器 `/opt/station-link/static` 未推送，网页端行为不变；下次整包部署会一并带上。

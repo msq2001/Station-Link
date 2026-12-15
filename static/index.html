@@ -1262,7 +1262,12 @@ $("#btnSrvSet").onclick=()=>{
   $("#login").style.display="flex";
   $("#srvAddr").focus();
 };
-$("#btnLogout").onclick=()=>{ clearNativeChatSession(); localStorage.removeItem("sl_auth"); location.reload(); };
+$("#btnLogout").onclick=async()=>{
+  const p=nativeChatPlugin();
+  if(p){ try{ await p.clearChatSession(); }catch(e){} }
+  localStorage.removeItem("sl_auth");
+  location.reload();
+};
 function setConn(on){
   $("#connDot").className="dot "+(on?"on":"off");
   $("#connTxt").textContent=on?"已连接":"已断开";
